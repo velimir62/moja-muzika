@@ -22,6 +22,13 @@ h1, .subtitle { text-align: center; }
 .site-link { text-align: center; margin: 12px 0 18px; }
 .site-link a { display: inline-block; padding: 10px 16px; border-radius: 10px; background: #30415e; color: white; text-decoration: none; }
 .site-link a:hover { background: #1db954; color: #071b0e; }
+.radio-link { text-align: center; margin: 14px 0 6px; }
+.radio-link a {
+  display: inline-block; padding: 14px 26px; border-radius: 12px;
+  background: #1db954; color: #071b0e; font-size: 1.2em; font-weight: bold;
+  text-decoration: none;
+}
+.radio-link a:hover { background: #23d366; }
 #nowPlaying {
   padding: 15px; border-radius: 12px;
   background: #101a2d; text-align: center;
@@ -108,6 +115,8 @@ input {
 <main class="container">
   <h1>🎵 Veljo Radio</h1>
   <p class="subtitle">Tvoja muzika — radio bez kraja</p>
+
+  <p class="radio-link"><a href="radio.html">📻 UKLJUČI VELJO RADIO — uživo!</a></p>
 
   <div id="nowPlaying">Učitavam radio...</div>
   <audio id="audio" controls preload="none"></audio>
@@ -385,7 +394,7 @@ async function loadTracks() {
 
   try {
     const headers = { Accept: "application/vnd.github+json" };
-    // Git Trees API traži SHA stabla, a ne SHA commita.
+    // Git Trees API traži SHA stabala, a ne SHA commita.
     // Prvo učitajmo commit-e, pa iz njih stvarne tree SHA vrijednosti.
     const currentCommitResponse = await fetch(
       `https://api.github.com/repos/${OWNER}/${REPO}/commits/master`,
