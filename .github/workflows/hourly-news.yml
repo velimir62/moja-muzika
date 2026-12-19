@@ -3,7 +3,7 @@ name: Veljo Radio - hourly news
 on:
   push:
     paths:
-      - "news/**"
+      - "news/build_news.py"
       - ".github/workflows/hourly-news.yml"
   schedule:
     - cron: "7 * * * *"
@@ -23,6 +23,10 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            news
+            .github/workflows
 
       - name: Set up Python
         uses: actions/setup-python@v5
