@@ -202,7 +202,7 @@ async function loadSharedLikeCount(songKey) {
   const response = await fetch(url, {
     headers: {
       apikey: SUPABASE_KEY,
-      Authorization: "Bearer " + SUPABASE_KEY
+
     },
     cache: "no-store"
   });
@@ -667,7 +667,7 @@ likeButton.addEventListener("click", async () => {
       method: "POST",
       headers: {
         apikey: SUPABASE_KEY,
-        Authorization: "Bearer " + SUPABASE_KEY,
+  ,
         "Content-Type": "application/json"
       },
       body: JSON.stringify({ p_song_key: selectedLikeKey })
