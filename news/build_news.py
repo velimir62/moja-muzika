@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Build a short Serbian-language hourly news bulletin as news/news.mp3."""
-import asyncio
 import html
 import os
 import re
@@ -14,7 +13,6 @@ FEEDS = [
     ("Srbija", "https://www.rts.rs/vesti/rss.html", 4),
 ]
 OUT = Path("news/news.mp3")
-VOICE = "sr-RS-NicholasNeural"
 MAX_ITEMS = 7
 
 def clean(value):
@@ -40,8 +38,8 @@ def read_feed(region, url, limit):
             break
     return result
 
-async def main():
-    from edge_tts import Communicate
+def main():
+    from gtts import gTTS
 
     news = []
     errors = []
@@ -76,7 +74,7 @@ async def main():
     with tempfile.NamedTemporaryFile(suffix=".mp3", dir=OUT.parent, delete=False) as tmp:
         temp_path = Path(tmp.name)
     try:
-        await Communicate(text, VOICE, rate="-8%", volume="+0%").save(str(temp_path))
+        gTTS(text=text, lang="sr", slow=False).save(str(temp_path))
         if not temp_path.exists() or temp_path.stat().st_size < 5000:
             raise RuntimeError("TTS nije napravio ispravan MP3; stari fajl nije promijenjen.")
         temp_path.replace(OUT)
@@ -88,4 +86,4 @@ async def main():
         print(f"- [{region}] {title}")
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    main()
