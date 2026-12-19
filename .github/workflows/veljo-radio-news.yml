@@ -1,6 +1,10 @@
 name: Veljo Radio - hourly news
 
 on:
+  push:
+    paths:
+      - "news/**"
+      - ".github/workflows/veljo-radio-news.yml"
   schedule:
     # Generate the bulletin before the radio's UTC minute 20 news slot.
     - cron: "5 * * * *"
