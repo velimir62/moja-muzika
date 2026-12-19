@@ -1,0 +1,44 @@
+name: Veljo Radio - hourly news
+
+on:
+  schedule:
+    # Generate the bulletin before the radio's UTC minute 20 news slot.
+    - cron: "5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: veljo-radio-news
+  cancel-in-progress: false
+
+jobs:
+  build-news:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out radio repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install speech generator
+        run: python -m pip install --upgrade edge-tts
+
+      - name: Generate current news bulletin
+        run: python news/generate_news.py
+
+      - name: Publish news.mp3
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add news/news.mp3
+          if git diff --cached --quiet; then
+            echo "News MP3 has not changed; nothing to publish."
+          else
+            git commit -m "Update hourly Veljo Radio news"
+            git push
+          fi
