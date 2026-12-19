@@ -100,11 +100,14 @@ const BASE  = `https://${OWNER}.github.io/${REPO}/`;
 const EPOCH = Date.UTC(2025, 11, 31, 21, 0, 0);   // 31.12.2025. 21:00 UTC = 22:00 po srednjeevropskom
 const FILES_CACHE_MS = 3600e3;      // spisak fajlova se pamti 1 sat
 const DRIFT_FIX_SEC  = 3;           // dozvoljeno kašnjenje prije ispravke
+const NEWS_URL = BASE + "news/news.mp3";
+const NEWS_MINUTE_UTC = 10;         // vijesti počinju 10 minuta poslije punog sata
 
 /* ================= STANJE ================= */
 const audio = document.getElementById("audio");
 let tracks = [], starts = [], cycleMs = 0;
 let currentIdx = -1, pendingSeek = 0, playing = false;
+let newsPlaying = false, lastNewsHour = "";
 
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, "0");
@@ -189,6 +192,7 @@ function idxAt(p){
 
 /* ================= REPRODUKCIJA ================= */
 function playAt(){
+  if (newsPlaying) return;
   const p   = posNow();
   const idx = idxAt(p);
   const off = Math.max(0, (p - starts[idx]) / 1000);
@@ -241,8 +245,59 @@ $("playBtn").addEventListener("click", () => {
   playAt();
 });
 
+async function checkHourlyNews(){
+  if (!playing || newsPlaying) return;
+  const now = new Date();
+  if (now.getUTCMinutes() !== NEWS_MINUTE_UTC || now.getUTCSeconds() > 8) return;
+  const hourKey = now.toISOString().slice(0, 13);
+  if (lastNewsHour === hourKey) return;
+  lastNewsHour = hourKey;
+
+  const url = NEWS_URL + "?hour=" + encodeURIComponent(hourKey);
+  newsPlaying = true;
+  currentIdx = -1;
+  $("np-title").textContent = "📰 Vijesti — Republika Srpska i Srbija";
+  $("status").textContent = "Učitavam najnovije vijesti…";
+
+  try{
+    await new Promise((resolve, reject) => {
+      let settled = false;
+      const timeout = setTimeout(() => finish(reject, new Error("Vijesti nisu dostupne.")), 15000);
+      const finish = (fn, value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        audio.removeEventListener("canplay", ready);
+        audio.removeEventListener("error", failed);
+        fn(value);
+      };
+      const ready = () => finish(resolve);
+      const failed = () => finish(reject, new Error("MP3 vijesti još nije objavljen."));
+      audio.addEventListener("canplay", ready, {once:true});
+      audio.addEventListener("error", failed, {once:true});
+      audio.src = url;
+      audio.load();
+    });
+    await audio.play();
+    $("status").textContent = "📰 Sada su na programu vijesti iz Republike Srpske i Srbije.";
+  }catch(error){
+    newsPlaying = false;
+    $("status").textContent = "Vijesti trenutno nisu dostupne; nastavljam muziku.";
+    playAt();
+  }
+}
+
+audio.addEventListener("ended", () => {
+  if (newsPlaying){
+    newsPlaying = false;
+    currentIdx = -1;
+    $("status").textContent = "Vijesti su završene; nastavljam sinhronizovanu muziku.";
+    playAt();
+  }
+});
+
 audio.addEventListener("error", () => {
-  if (playing) $("status").textContent =
+  if (playing && !newsPlaying) $("status").textContent =
     "Problem sa učitavanjem pjesme — čekam sljedeću u programu…";
 });
 
@@ -263,7 +318,7 @@ async function init(){
     $("upnext").hidden = false;
     paintUpNext();
     setInterval(() => {          // jednom u sekundu: prati sat, popravlja kašnjenje
-      if (playing) playAt();
+      if (playing){ checkHourlyNews(); if (!newsPlaying) playAt(); }
       paintLive();
     }, 1000);
     setInterval(paintUpNext, 15000);
