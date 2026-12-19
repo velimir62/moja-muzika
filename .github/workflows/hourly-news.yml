@@ -28,8 +28,9 @@ jobs:
         with:
           filter: blob:none
           sparse-checkout: |
-            news
-            .github/workflows
+            news/
+            .github/workflows/
+          sparse-checkout-cone-mode: false
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -52,4 +53,16 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add news/news.mp3
           git commit -m "Update hourly news bulletin"
-          git push
+          # GitHub Pages and other commits can update master while audio is being built.
+          # Rebase the generated MP3 commit onto the latest master and retry a race safely.
+          for attempt in 1 2 3; do
+            git fetch origin master
+            git rebase origin/master
+            if git push origin HEAD:master; then
+              exit 0
+            fi
+            echo "Push raced with another commit (attempt $attempt); retrying..."
+            sleep 2
+          done
+          echo "Could not publish news MP3 after 3 attempts."
+          exit 1
