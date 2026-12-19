@@ -211,6 +211,7 @@ function playAt(){
 }
 
 function paintLive(){
+  if (newsPlaying) return;
   const p   = posNow();
   const idx = idxAt(p);
   const tr  = tracks[idx];
