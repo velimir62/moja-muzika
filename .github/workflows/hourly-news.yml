@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "news/build_news.py"
+      - "radio.html"
       - ".github/workflows/hourly-news.yml"
   schedule:
     - cron: "7 * * * *"
