@@ -667,7 +667,6 @@ likeButton.addEventListener("click", async () => {
       method: "POST",
       headers: {
         apikey: SUPABASE_KEY,
-  ,
         "Content-Type": "application/json"
       },
       body: JSON.stringify({ p_song_key: selectedLikeKey })
