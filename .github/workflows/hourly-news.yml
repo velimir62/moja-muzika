@@ -1,6 +1,10 @@
 name: Veljo Radio - hourly news
 
 on:
+  push:
+    paths:
+      - "news/**"
+      - ".github/workflows/hourly-news.yml"
   schedule:
     - cron: "7 * * * *"
   workflow_dispatch:
