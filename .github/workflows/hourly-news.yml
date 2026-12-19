@@ -1,4 +1,5 @@
 name: Veljo Radio - hourly news
+# Scheduled generation runs before the radio bulletin slot at :20 UTC.
 
 on:
   push:
