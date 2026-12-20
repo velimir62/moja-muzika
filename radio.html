@@ -129,7 +129,7 @@ const NEWS_MINUTE_UTC = 20;         // vijesti počinju 20 minuta poslije punog 
 const audio = document.getElementById("audio");
 let tracks = [], starts = [], cycleMs = 0;
 let currentIdx = -1, pendingSeek = 0, playing = false;
-let newsPlaying = false, lastNewsHour = "";
+let newsPlaying = false, lastNewsHour = "", lastNewsAttemptAt = 0;
 
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, "0");
@@ -274,6 +274,8 @@ async function checkHourlyNews(){
   if (now.getUTCMinutes() < NEWS_MINUTE_UTC) return;
   const hourKey = now.toISOString().slice(0, 13);
   if (lastNewsHour === hourKey) return;
+  if (Date.now() - lastNewsAttemptAt < 30000) return;
+  lastNewsAttemptAt = Date.now();
 
   const url = NEWS_URL + "?hour=" + encodeURIComponent(hourKey);
   newsPlaying = true;
