@@ -9,8 +9,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 FEEDS = [
-    ("Republika Srpska", "https://www.rtrs.tv/vijesti/rss.php", 4),
-    ("Srbija", "https://www.rts.rs/vesti/rss.html", 4),
+    ("Republike Srpske", "https://www.rtrs.tv/vijesti/rss.php", 4),
+    ("Srbije", "https://www.rts.rs/vesti/rss.html", 4),
 ]
 OUT = Path("news/news.mp3")
 MAX_ITEMS = 7
