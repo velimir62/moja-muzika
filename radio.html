@@ -79,6 +79,16 @@
   footer{text-align:center; color:var(--dim); font-size:.8rem; margin-top:44px}
   footer a{color:var(--dim)}
 
+  
+  .song-picker{margin:22px auto 0;padding:18px;background:var(--card);border:1px solid #2b2450;border-radius:14px;text-align:left}
+  .song-picker label{display:block;color:var(--dim);font-size:.85rem;margin-bottom:9px}
+  .song-picker select{width:100%;padding:12px;border-radius:9px;border:1px solid #51457e;background:#0d0b1a;color:var(--text);font:inherit}
+  .song-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+  .song-actions button{border:0;border-radius:9px;padding:11px 16px;font:inherit;font-weight:650;cursor:pointer}
+  #playSelected{background:var(--accent);color:white}
+  #returnLive{background:#2b2450;color:var(--text)}
+  #songSearch{width:100%;padding:11px;margin:0 0 10px;border-radius:9px;border:1px solid #51457e;background:#0d0b1a;color:var(--text);font:inherit}
+
   .seo-catalog{max-width:900px;margin:24px auto;padding:0 16px 30px;color:var(--text)}
   .seo-catalog h2{font-size:1.05rem;letter-spacing:.5px;text-transform:none;color:var(--text);margin:0 0 10px}
   .seo-catalog p{color:var(--dim);line-height:1.6}
@@ -105,6 +115,20 @@
     </div>
   </div>
   <div id="status">Učitavam spisak pjesama…</div>
+
+  <section class="song-picker" aria-label="Izbor pjesme">
+    <label for="songSearch">Pronađi pjesmu</label>
+    <input id="songSearch" type="search" placeholder="Upiši naziv pjesme…">
+    <label for="songSelect">Izaberi pjesmu sa spiska</label>
+    <select id="songSelect" size="1">
+      <option value="">Učitavam pjesme…</option>
+    </select>
+    <div class="song-actions">
+      <button id="playSelected" type="button">▶ Pusti izabranu pjesmu</button>
+      <button id="returnLive" type="button" hidden>↩ Vrati se na radio uživo</button>
+    </div>
+  </section>
+
 
   <section id="upnext" hidden>
     <h2>Sljedeće u programu</h2>
@@ -292,6 +316,7 @@ const audio = document.getElementById("audio");
 let tracks = [], starts = [], cycleMs = 0;
 let currentIdx = -1, pendingSeek = 0, playing = false;
 let newsPlaying = false, lastNewsHour = "", lastNewsAttemptAt = 0;
+let manualMode = false, manualTrack = null;
 
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, "0");
@@ -396,6 +421,14 @@ function playAt(){
 
 function paintLive(){
   if (newsPlaying) return;
+  if (manualMode && manualTrack){
+    const off = audio.currentTime || 0;
+    const dur = isFinite(audio.duration) ? audio.duration : 0;
+    $("np-title").textContent = manualTrack.name;
+    $("bar-fill").style.width = dur ? Math.min(100, off / dur * 100) + "%" : "0%";
+    $("np-time").textContent = `${fmt(off)} / ${fmt(dur)}`;
+    return;
+  }
   const p   = posNow();
   const idx = idxAt(p);
   const tr  = tracks[idx];
@@ -420,6 +453,55 @@ function paintUpNext(){
   }
 }
 
+
+$("songSearch").addEventListener("input", () => {
+  const q = $("songSearch").value.trim().toLocaleLowerCase();
+  const select = $("songSelect");
+  const chosen = select.value;
+  for (const option of select.options){
+    if (!option.value) continue;
+    option.hidden = !!q && !option.textContent.toLocaleLowerCase().includes(q);
+  }
+  if (chosen && select.selectedOptions[0]?.hidden) select.value = "";
+});
+
+$("playSelected").addEventListener("click", async () => {
+  const file = $("songSelect").value;
+  if (!file) { $("status").textContent = "Prvo izaberi pjesmu sa spiska."; return; }
+  const name = pretty(file);
+  manualMode = true;
+  manualTrack = {file, name};
+  newsPlaying = false;
+  currentIdx = -1;
+  playing = true;
+  audio.pause();
+  $("playBtn").hidden = true;
+  $("nowwrap").hidden = false;
+  $("returnLive").hidden = false;
+  $("np-title").textContent = name;
+  $("bar-fill").style.width = "0%";
+  $("np-time").textContent = "0:00";
+  $("status").textContent = "Puštam izabranu pjesmu…";
+  audio.src = trackUrl(file);
+  audio.load();
+  try {
+    await audio.play();
+    $("status").textContent = "Slušaš izabranu pjesmu. Radio uživo možeš nastaviti dugmetom ispod.";
+  } catch(e) {
+    $("status").textContent = "Pregledač nije dozvolio reprodukciju. Pritisni ponovo „Pusti izabranu pjesmu”.";
+  }
+});
+
+$("returnLive").addEventListener("click", () => {
+  manualMode = false;
+  manualTrack = null;
+  newsPlaying = false;
+  currentIdx = -1;
+  $("returnLive").hidden = true;
+  $("status").textContent = "Vraćam sinhronizovani radio uživo…";
+  playAt();
+});
+
 /* ================= TOK ================= */
 $("playBtn").addEventListener("click", () => {
   if (!tracks.length) return;
@@ -431,7 +513,7 @@ $("playBtn").addEventListener("click", () => {
 });
 
 async function checkHourlyNews(){
-  if (!playing || newsPlaying) return;
+  if (!playing || newsPlaying || manualMode) return;
   const now = new Date();
   if (now.getUTCMinutes() < NEWS_MINUTE_UTC) return;
   const hourKey = now.toISOString().slice(0, 13);
@@ -475,6 +557,15 @@ async function checkHourlyNews(){
 }
 
 audio.addEventListener("ended", () => {
+  if (manualMode){
+    manualMode = false;
+    manualTrack = null;
+    currentIdx = -1;
+    $("returnLive").hidden = true;
+    $("status").textContent = "Izabrana pjesma je završena — nastavljam radio uživo.";
+    playAt();
+    return;
+  }
   if (newsPlaying){
     newsPlaying = false;
     currentIdx = -1;
@@ -494,6 +585,14 @@ async function init(){
     const files = await getFileList();
     const adFile = files.find(f => /^M\.mp3$/i.test(f));
     const songFiles = files.filter(f => !/^M\.mp3$/i.test(f));
+    const songSelect = $("songSelect");
+    songSelect.innerHTML = '<option value="">— Izaberi pjesmu —</option>';
+    songFiles.forEach(file => {
+      const option = document.createElement("option");
+      option.value = file;
+      option.textContent = pretty(file);
+      songSelect.appendChild(option);
+    });
     tracks = [];
     songFiles.forEach((file, i) => {
       tracks.push({ file, name: pretty(file) });
@@ -513,7 +612,7 @@ async function init(){
     $("upnext").hidden = false;
     paintUpNext();
     setInterval(() => {          // jednom u sekundu: prati sat, popravlja kašnjenje
-      if (playing){ checkHourlyNews(); if (!newsPlaying) playAt(); }
+      if (playing && !manualMode){ checkHourlyNews(); if (!newsPlaying) playAt(); }
       paintLive();
     }, 1000);
     setInterval(paintUpNext, 15000);
