@@ -310,7 +310,7 @@ const EPOCH = Date.UTC(2025, 11, 31, 21, 0, 0);   // 31.12.2025. 21:00 UTC = 22:
 const FILES_CACHE_MS = 3600e3;      // spisak fajlova se pamti 1 sat
 const DRIFT_FIX_SEC  = 3;           // dozvoljeno kašnjenje prije ispravke
 const NEWS_URL = `https://raw.githubusercontent.com/${OWNER}/${REPO}/${BRANCH}/news/news.mp3`;
-const NEWS_MINUTE_UTC = 20;         // vijesti počinju 20 minuta poslije punog sata
+const NEWS_MINUTE_SERBIA = 30;      // vijesti počinju svakog sata u :30 po vremenu u Srbiji
 
 /* ================= STANJE ================= */
 const audio = document.getElementById("audio");
@@ -515,13 +515,18 @@ $("playBtn").addEventListener("click", () => {
 
 async function checkHourlyNews(){
   if (!playing || newsPlaying || manualMode) return;
-  const now = new Date();
-  const minute = now.getUTCMinutes();
-  const hourKey = now.toISOString().slice(0, 13);
-  // Vijesti počinju samo u prozoru 20–24. minuta UTC.
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Belgrade",
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  }).formatToParts(new Date());
+  const clock = Object.fromEntries(parts.map(p => [p.type, p.value]));
+  const minute = Number(clock.minute);
+  const hourKey = `${clock.year}-${clock.month}-${clock.day}-${clock.hour}`;
+  // Vijesti počinju samo u prozoru 30–34. minuta po vremenu u Srbiji.
   // Ako se radio uključi kasnije, ne prekidaj muziku vijestima.
-  if (minute < NEWS_MINUTE_UTC) return;
-  if (minute > NEWS_MINUTE_UTC + 4) { lastNewsHour = hourKey; return; }
+  if (minute < NEWS_MINUTE_SERBIA) return;
+  if (minute > NEWS_MINUTE_SERBIA + 4) { lastNewsHour = hourKey; return; }
   if (lastNewsHour === hourKey) return;
   if (Date.now() - lastNewsAttemptAt < 30000) return;
   lastNewsAttemptAt = Date.now();
