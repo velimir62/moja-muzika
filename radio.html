@@ -105,8 +105,23 @@
 </header>
 
 <main>
+  <section class="song-picker" aria-label="Izbor pjesme">
+    <h2 style="margin:0 0 14px;color:var(--text);letter-spacing:.5px;text-transform:none;font-size:1.1rem">IZABERI SVOJU PJESMU</h2>
+    <label for="songSearch">Pretraži pjesme po nazivu</label>
+    <input id="songSearch" type="search" placeholder="Upiši naziv pjesme…">
+    <label for="songSelect">Spisak pjesama</label>
+    <select id="songSelect" size="1">
+      <option value="">Učitavam pjesme…</option>
+    </select>
+    <div class="song-actions">
+      <button id="playSelected" type="button">▶ PUSTI IZABRANU PJESMU</button>
+      <button id="returnLive" type="button" hidden>↩ Vrati se na radio uživo</button>
+    </div>
+  </section>
+  <div id="status">Učitavam spisak pjesama…</div>
+
   <div class="card">
-    <button id="playBtn">▶ UKLJUČI SE</button>
+    <button id="playBtn">▶ SLUŠAJ RADIO UŽIVO</button>
     <div id="nowwrap" hidden>
       <div class="np-label">SADA SVIRA</div>
       <div class="np-title" id="np-title">…</div>
@@ -114,20 +129,6 @@
       <div class="np-time" id="np-time">0:00 / 0:00</div>
     </div>
   </div>
-  <div id="status">Učitavam spisak pjesama…</div>
-
-  <section class="song-picker" aria-label="Izbor pjesme">
-    <label for="songSearch">Pronađi pjesmu</label>
-    <input id="songSearch" type="search" placeholder="Upiši naziv pjesme…">
-    <label for="songSelect">Izaberi pjesmu sa spiska</label>
-    <select id="songSelect" size="1">
-      <option value="">Učitavam pjesme…</option>
-    </select>
-    <div class="song-actions">
-      <button id="playSelected" type="button">▶ Pusti izabranu pjesmu</button>
-      <button id="returnLive" type="button" hidden>↩ Vrati se na radio uživo</button>
-    </div>
-  </section>
 
 
   <section id="upnext" hidden>
@@ -515,8 +516,12 @@ $("playBtn").addEventListener("click", () => {
 async function checkHourlyNews(){
   if (!playing || newsPlaying || manualMode) return;
   const now = new Date();
-  if (now.getUTCMinutes() < NEWS_MINUTE_UTC) return;
+  const minute = now.getUTCMinutes();
   const hourKey = now.toISOString().slice(0, 13);
+  // Vijesti počinju samo u prozoru 20–24. minuta UTC.
+  // Ako se radio uključi kasnije, ne prekidaj muziku vijestima.
+  if (minute < NEWS_MINUTE_UTC) return;
+  if (minute > NEWS_MINUTE_UTC + 4) { lastNewsHour = hourKey; return; }
   if (lastNewsHour === hourKey) return;
   if (Date.now() - lastNewsAttemptAt < 30000) return;
   lastNewsAttemptAt = Date.now();
