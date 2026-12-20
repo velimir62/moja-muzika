@@ -1,5 +1,5 @@
 name: Veljo Radio - hourly news
-# Scheduled generation runs before the radio bulletin slot at :20 UTC.
+# Scheduled generation runs every hour.
 
 on:
   push:
@@ -45,24 +45,34 @@ jobs:
 
       - name: Publish news MP3
         run: |
-          if git diff --quiet -- news/news.mp3; then
-            echo "News audio is unchanged; nothing to publish."
-            exit 0
-          fi
+          # Keep the newly generated binary outside the Git worktree. If another
+          # commit updates master during generation, rebase would conflict on MP3.
+          cp news/news.mp3 /tmp/veljo-news.mp3
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add news/news.mp3
-          git commit -m "Update hourly news bulletin"
-          # GitHub Pages and other commits can update master while audio is being built.
-          # Rebase the generated MP3 commit onto the latest master and retry a race safely.
-          for attempt in 1 2 3; do
+
+          for attempt in 1 2 3 4 5; do
             git fetch origin master
-            git rebase origin/master
-            if git push origin HEAD:master; then
+            git reset --hard origin/master
+            mkdir -p news
+            cp /tmp/veljo-news.mp3 news/news.mp3
+
+            if git diff --quiet -- news/news.mp3; then
+              echo "News audio is already current; nothing to publish."
               exit 0
             fi
-            echo "Push raced with another commit (attempt $attempt); retrying..."
+
+            git add news/news.mp3
+            git commit -m "Update hourly news bulletin"
+
+            if git push origin HEAD:master; then
+              echo "Published hourly news MP3 successfully."
+              exit 0
+            fi
+
+            echo "Push raced with another commit (attempt $attempt); retrying from latest master..."
             sleep 2
           done
-          echo "Could not publish news MP3 after 3 attempts."
+
+          echo "Could not publish news MP3 after 5 attempts."
           exit 1
