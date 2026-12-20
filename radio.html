@@ -271,10 +271,9 @@ $("playBtn").addEventListener("click", () => {
 async function checkHourlyNews(){
   if (!playing || newsPlaying) return;
   const now = new Date();
-  if (now.getUTCMinutes() !== NEWS_MINUTE_UTC) return;
+  if (now.getUTCMinutes() < NEWS_MINUTE_UTC) return;
   const hourKey = now.toISOString().slice(0, 13);
   if (lastNewsHour === hourKey) return;
-  lastNewsHour = hourKey;
 
   const url = NEWS_URL + "?hour=" + encodeURIComponent(hourKey);
   newsPlaying = true;
@@ -302,6 +301,7 @@ async function checkHourlyNews(){
       audio.load();
     });
     await audio.play();
+    lastNewsHour = hourKey;
     $("status").textContent = "📰 Sada su na programu vijesti iz Republike Srpske i Srbije.";
   }catch(error){
     newsPlaying = false;
@@ -328,7 +328,15 @@ async function init(){
   const st = $("status");
   try{
     const files = await getFileList();
-    tracks = files.map(f => ({ file: f, name: pretty(f) }));
+    const adFile = files.find(f => /^M\.mp3$/i.test(f));
+    const songFiles = files.filter(f => !/^M\.mp3$/i.test(f));
+    tracks = [];
+    songFiles.forEach((file, i) => {
+      tracks.push({ file, name: pretty(file) });
+      if (adFile && (i + 1) % 2 === 0) {
+        tracks.push({ file: adFile, name: "📢 Reklama", isAd: true });
+      }
+    });
     st.textContent = "Sinhronizujem program…";
     const dur = loadDur();
     await ensureDurations(files, dur);
