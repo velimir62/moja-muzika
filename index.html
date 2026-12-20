@@ -1,21 +1,728 @@
 <!DOCTYPE html>
 <html lang="sr">
 <head>
+<!-- Veljo Radio deployment refresh: 2026-10-18 -->
+<meta name="msvalidate.01" content="0F3EA807408C13713C21535AC8D3D91C" />
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Veljo Radio uživo – preusmjeravanje</title>
-<meta name="description" content="Slušaj Veljo Radio uživo — zajednički online radio koji emituje domaću muziku non-stop.">
-<meta name="robots" content="index, follow">
-<link rel="canonical" href="https://velimir62.github.io/moja-muzika/radio.html">
-<meta http-equiv="refresh" content="0; url=radio.html">
-<meta property="og:title" content="Veljo Radio uživo">
-<meta property="og:url" content="https://velimir62.github.io/moja-muzika/radio.html">
-<script>
-  window.location.replace("radio.html");
+<title>Veljo Radio – Arhiva pjesama</title>
+<meta name="robots" content="noindex, follow">
+<script>if (new URLSearchParams(window.location.search).get("view") !== "archive") { window.location.replace("radio.html"); }</script>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 16px 12px; min-height: 100vh;
+  font-family: Arial, sans-serif; color: white;
+  background: linear-gradient(135deg,#101426,#1b3150);
+}
+.container {
+  max-width: 720px; margin: 20px auto; padding: 22px;
+  background: #18243bd9; border-radius: 22px;
+}
+h1, .subtitle { text-align: center; }
+.subtitle { color: #bdcbe0; }
+.site-link { text-align: center; margin: 12px 0 18px; }
+.site-link a { display: inline-block; padding: 10px 16px; border-radius: 10px; background: #30415e; color: white; text-decoration: none; }
+.site-link a:hover { background: #1db954; color: #071b0e; }
+.radio-link { text-align: center; margin: 14px 0 6px; }
+.radio-link a {
+  display: inline-block; padding: 14px 26px; border-radius: 12px;
+  background: #1db954; color: #071b0e; font-size: 1.2em; font-weight: bold;
+  text-decoration: none;
+}
+.radio-link a:hover { background: #23d366; }
+#nowPlaying {
+  padding: 15px; border-radius: 12px;
+  background: #101a2d; text-align: center;
+  overflow-wrap: anywhere;
+}
+#status {
+  padding: 10px 0; text-align: center;
+  color: #cbd5e1; overflow-wrap: anywhere;
+}
+audio { width: 100%; margin: 12px 0; }
+.controls {
+  display: flex; flex-wrap: wrap; gap: 8px;
+  justify-content: center; margin: 12px 0;
+}
+button {
+  padding: 12px 14px; border: 0; border-radius: 10px;
+  background: #30415e; color: white; font-size: 15px;
+  cursor: pointer;
+}
+#playPause, #shuffle.active {
+  background: #1db954; color: #071b0e;
+}
+input {
+  width: 100%; padding: 13px; margin: 10px 0;
+  border: 1px solid #465777; border-radius: 10px;
+  background: #101a2d; color: white; font-size: 16px;
+}
+#trackList {
+  list-style: none; padding: 0; max-height: 440px;
+  overflow-y: auto;
+}
+#trackList li { margin: 6px 0; }
+#songLikes { margin-top: 24px; padding-top: 16px; border-top: 1px solid #465777; text-align: center; }
+#songLikes h2 { font-size: 20px; }
+#likeButton.liked { background: #1db954; color: #071b0e; }
+#likeHelp { color: #bdcbe0; font-size: 14px; }
+.track {
+  width: 100%; text-align: left;
+  overflow-wrap: anywhere;
+}
+.track.current { background: #1db954; color: #071b0e; }
+@media(max-width:480px) {
+  .container { padding: 14px; }
+  .controls button { flex: 1 1 40%; }
+}
+</style>
+
+<meta name="description" content="Arhiva pjesama Veljo Radio. Pregledaj i slušaj domaću muziku, pronađi pjesme i uključi zajednički radio uživo.">
+<meta name="keywords" content="Veljo Radio, arhiva pjesama, Veljo muzika, domaća muzika, pjesme">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="https://velimir62.github.io/moja-muzika/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Veljo Radio">
+<meta property="og:title" content="Veljo Radio – Arhiva pjesama">
+<meta property="og:description" content="Arhiva pjesama Veljo Radio. Pregledaj i slušaj domaću muziku, pronađi pjesme i uključi zajednički radio uživo.">
+<meta property="og:url" content="https://velimir62.github.io/moja-muzika/archive.html">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Veljo Radio – Arhiva pjesama">
+<meta name="twitter:description" content="Arhiva pjesama Veljo Radio. Pregledaj i slušaj domaću muziku, pronađi pjesme i uključi zajednički radio uživo.">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  "name": "Veljo Radio",
+  "url": "https://velimir62.github.io/moja-muzika/archive.html",
+  "description": "Arhiva pjesama Veljo Radio. Pregledaj i slušaj domaću muziku, pronađi pjesme i uključi zajednički radio uživo.",
+  "inLanguage": "sr"
+}
 </script>
+
+<!-- Fix stale Pages deployment trigger: 2026-10-20 -->
 </head>
 <body>
-<p>Otvaram <a href="radio.html">Veljo Radio uživo</a>…</p>
-<p>Ako želiš samo listu pjesama, otvori <a href="archive.html">arhivu pjesama</a>.</p>
+<main class="container">
+  <h1>🎵 Veljo Radio</h1>
+  <p class="subtitle">Tvoja muzika — radio bez kraja</p>
+
+  <p class="radio-link"><a href="radio.html">📻 UKLJUČI VELJO RADIO — uživo!</a></p>
+
+  <div id="nowPlaying">Učitavam radio...</div>
+  <audio id="audio" controls preload="none"></audio>
+
+  <div class="controls">
+    <button id="previous">⏮ Prethodna</button>
+    <button id="playPause">▶ Pusti</button>
+    <button id="next">Sljedeća ⏭</button>
+    <button id="shuffle" aria-pressed="false">🔀 Nasumično: NE</button>
+  </div>
+
+  <div id="status" role="status" aria-live="polite">
+    Tražim pjesme na GitHubu...
+  </div>
+
+  <input id="search" type="search" placeholder="🔎 Traži pjesmu...">
+  <ul id="trackList"></ul>
+
+  <p class="site-link"><a href="https://velimir62.github.io/veljo-video-muzika/">🎬 Idi na Video</a></p>
+
+  <section id="songLikes" aria-live="polite">
+    <h2>👍 Lajkovi pjesama</h2>
+    <p id="likeHelp">Izaberi pjesmu i klikni „Sviđa mi se“.</p>
+    <button id="likeButton" type="button" disabled>👍 Sviđa mi se</button>
+    <p id="likeCount">Učitavam broj lajkova...</p>
+  </section>
+
+</main>
+
+<script>
+"use strict";
+
+const OWNER = "velimir62";
+const REPO = "moja-muzika";
+const BRANCH = "40ef727e4eb93f9ce26521807134fc29c254c536";
+
+const audio = document.getElementById("audio");
+const status = document.getElementById("status");
+const nowPlaying = document.getElementById("nowPlaying");
+const trackList = document.getElementById("trackList");
+const search = document.getElementById("search");
+const playButton = document.getElementById("playPause");
+const shuffleButton = document.getElementById("shuffle");
+const likeButton = document.getElementById("likeButton");
+const likeHelp = document.getElementById("likeHelp");
+const likeCount = document.getElementById("likeCount");
+const LIKES_KEY = "veljo-radio-liked-songs-v1";
+const SUPABASE_URL = "https://svggmklqmcwwbtsyqpxx.supabase.co";
+const SUPABASE_KEY = "sb_publishable_dSsCZSzcNDiXSbB9WagKHg_Y6UOr3K7";
+let selectedLikeKey = "";
+
+let sharedLikeCount = 0;
+
+let tracks = [];
+let currentIndex = -1;
+let shuffle = false;
+let busy = false;
+let adUrl = "";
+let isPlayingAd = false;
+let completedSongsSinceAd = 0;
+
+function say(text) {
+  status.textContent = text;
+}
+
+// Encode each path segment for GitHub Raw, keeping commas readable in filenames.
+function encodeGitHubPath(path) {
+  return path.split("/").map(part =>
+    encodeURIComponent(part).replace(/%2C/gi, ",")
+  ).join("/");
+}
+
+function titleOf(track) {
+  return track.name.replace(/\.mp3$/i, "");
+}
+
+function getMyLikes() {
+  try {
+    const value = JSON.parse(localStorage.getItem(LIKES_KEY) || "{}");
+    return value && typeof value === "object" ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+function stableSongKey(track) {
+  return titleOf(track).trim().toLocaleLowerCase();
+}
+
+async function loadSharedLikeCount(songKey) {
+  const url = SUPABASE_URL + "/rest/v1/song_likes?select=like_count&song_key=eq." +
+    encodeURIComponent(songKey);
+  const response = await fetch(url, {
+    headers: {
+      apikey: SUPABASE_KEY,
+
+    },
+    cache: "no-store"
+  });
+  if (!response.ok) throw new Error("HTTP " + response.status);
+  const rows = await response.json();
+  return rows.length ? Number(rows[0].like_count) || 0 : 0;
+}
+
+function renderLikeState() {
+  const liked = Boolean(getMyLikes()[selectedLikeKey]);
+  likeButton.classList.toggle("liked", liked);
+  likeButton.setAttribute("aria-pressed", String(liked));
+  likeButton.textContent = liked ? "💚 Već si lajkovao" : "👍 Sviđa mi se";
+  likeCount.textContent = "Ukupno lajkova: " + sharedLikeCount;
+}
+
+async function updateSongLikes(track) {
+  if (!track) return;
+  selectedLikeKey = stableSongKey(track);
+  likeHelp.textContent = "Pjesma: " + titleOf(track);
+  likeButton.disabled = true;
+  likeCount.textContent = "Učitavam zajedničke lajkove...";
+  try {
+    sharedLikeCount = await loadSharedLikeCount(selectedLikeKey);
+    renderLikeState();
+    likeButton.disabled = Boolean(getMyLikes()[selectedLikeKey]);
+  } catch (error) {
+    console.error("Greška pri učitavanju lajkova:", error);
+    likeCount.textContent = "Ne mogu učitati lajkove. Provjeri Supabase SQL podešavanje.";
+    likeButton.disabled = false;
+  }
+}
+
+function renderTracks() {
+  const query = search.value.trim().toLocaleLowerCase();
+  trackList.replaceChildren();
+
+  tracks.forEach((track, index) => {
+    if (!titleOf(track).toLocaleLowerCase().includes(query)) return;
+
+    const li = document.createElement("li");
+    const button = document.createElement("button");
+
+    button.className =
+      "track" + (index === currentIndex ? " current" : "");
+    button.textContent = (track.available ? "🎵 " : "⚠️ ") + titleOf(track) + (track.available ? "" : " (snimak nedostaje)");
+    button.title = track.path;
+    button.addEventListener("click", () => playTrack(index));
+
+    li.appendChild(button);
+    trackList.appendChild(li);
+  });
+
+  if (!trackList.children.length) {
+    const li = document.createElement("li");
+    li.textContent = "Nema pronađenih pjesama.";
+    trackList.appendChild(li);
+  }
+}
+
+async function loadTracks() {
+  say("Učitavam redoslijed 001–121 i tražim sačuvane snimke...");
+
+  try {
+    const headers = { Accept: "application/vnd.github+json" };
+    // Git Trees API traži SHA stabala, a ne SHA commita.
+    // Prvo učitajmo commit-e, pa iz njih stvarne tree SHA vrijednosti.
+    const currentCommitResponse = await fetch(
+      `https://api.github.com/repos/${OWNER}/${REPO}/commits/master`,
+      { headers, cache: "no-store" }
+    );
+    const archiveCommitResponse = await fetch(
+      "https://api.github.com/repos/" + OWNER + "/" + REPO +
+        "/commits/40ef727e4eb93f9ce26521807134fc29c254c536",
+      { headers, cache: "no-store" }
+    );
+
+    if (!currentCommitResponse.ok || !archiveCommitResponse.ok) {
+      throw new Error("GitHub commit odgovor: " +
+        (!currentCommitResponse.ok ? currentCommitResponse.status : archiveCommitResponse.status));
+    }
+
+    const [currentCommit, archiveCommit] = await Promise.all([
+      currentCommitResponse.json(), archiveCommitResponse.json()
+    ]);
+    const [currentResponse, archiveResponse] = await Promise.all([
+      fetch(`https://api.github.com/repos/${OWNER}/${REPO}/git/trees/${currentCommit.commit.tree.sha}?recursive=1`,
+        { headers, cache: "no-store" }),
+      fetch(`https://api.github.com/repos/${OWNER}/${REPO}/git/trees/${archiveCommit.commit.tree.sha}?recursive=1`,
+        { headers, cache: "no-store" })
+    ]);
+
+    if (!currentResponse.ok || !archiveResponse.ok) {
+      throw new Error("GitHub lista datoteka: " +
+        (!currentResponse.ok ? currentResponse.status : archiveResponse.status));
+    }
+
+    const currentData = await currentResponse.json();
+    const archiveData = await archiveResponse.json();
+    if (!Array.isArray(currentData.tree) || !Array.isArray(archiveData.tree)) {
+      throw new Error("GitHub nije vratio listu datoteka.");
+    }
+
+    const currentFiles = currentData.tree.filter(file =>
+      file.type === "blob" && /\.mp3$/i.test(file.path)
+    );
+    const archivedFiles = archiveData.tree.filter(file =>
+      file.type === "blob" && /\.mp3$/i.test(file.path) && file.size > 1000
+    );
+
+    function cleanTitle(path, archived = false) {
+      let name = path.split("/").pop().replace(/\.mp3$/i, "");
+      name = name.replace(/^\d{3}\s*/, "");
+      if (archived) name = name.replace(/^\d+[\s._-]*/, "");
+      name = name.replace(/^[AB]+\d*[\s._-]*/i, "");
+      return name.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .toLocaleLowerCase().replace(/[^a-z0-9а-яёђћжшчћџљњ]/gi, "");
+    }
+
+    function findArchiveMatch(file) {
+      const wanted = cleanTitle(file.path);
+      if (!wanted) return null;
+
+      const candidates = archivedFiles.filter(candidate => candidate.size > 1000).map(candidate => {
+        const title = cleanTitle(candidate.path, true);
+        // Izbjegni slične, ali pogrešne pjesme; prihvati samo isti naslov
+        // ili isti naslov s dodatnim završnim brojem (npr. "jesen" / "jesen1").
+        const sameTitle = title === wanted ||
+          title.replace(/\d+$/, "") === wanted ||
+          wanted.replace(/\d+$/, "") === title;
+        return { candidate, score: sameTitle ? 1000 : 0 };
+      }).filter(item => item.score > 0)
+        .sort((a, b) => b.score - a.score);
+
+      return candidates.length ? candidates[0].candidate : null;
+    }
+
+    const adFile = currentFiles.find(file =>
+      file.path.split("/").pop().toLocaleLowerCase() === "m.mp3"
+    );
+    adUrl = adFile && adFile.size > 1000
+      ? "https://raw.githubusercontent.com/" + OWNER + "/" + REPO +
+        "/master/" + encodeGitHubPath(adFile.path)
+      : "";
+
+    const replacementTracks = [
+      {
+        // Koristi vraćeni puni MP3 direktno sa glavne grane za pjesmu 019.
+        name: "019 Ту је сада једна екипа.mp3",
+        path: "Ту је сада једна екипа,.mp3",
+        url: "https://raw.githubusercontent.com/" + OWNER + "/" + REPO +
+          "/master/" + encodeGitHubPath("019 Ту је сада једна екипа.mp3"),
+        available: true,
+        order: "019"
+      },
+      {
+        name: "023 lj.mp3",
+        path: "lj.mp3",
+        url: "https://raw.githubusercontent.com/" + OWNER + "/" + REPO +
+          "/40ef727e4eb93f9ce26521807134fc29c254c536/" + encodeGitHubPath("lj.mp3"),
+        available: true,
+        order: "023"
+      },
+      {
+        // Jedna stavka za broj 112: prikazuj željeni naziv, a pusti postojeći snimak.
+        name: "112 ми.mp3",
+        path: "121 ми.mp3",
+        url: "https://raw.githubusercontent.com/" + OWNER + "/" + REPO +
+          "/master/" + encodeGitHubPath("121 ми.mp3"),
+        available: true,
+        order: "112"
+      }
+    ];
+
+    tracks = currentFiles.filter(file => {
+      const name = file.path.split("/").pop();
+      return name.toLocaleLowerCase() !== "m.mp3" &&
+        name !== "019 Ту је сада једна екипа.mp3" &&
+        name !== "023 Milenko i Rada.mp3" &&
+        name !== "112 Ту је сада једна екипа,.mp3" &&
+        name !== "112 ми.mp3" &&
+        name !== "112  ми.mp3" &&
+        name !== "112 121 ми.mp3" &&
+        name !== "lj.mp3" &&
+        name !== "121 ми.mp3";
+    }).map(file => {
+      // Svaka pjesma dobija i rezervni URL iz arhive, ne samo prazne datoteke.
+      const archiveMatch = findArchiveMatch(file);
+      const source = file.size > 1000 ? file : archiveMatch;
+      const archiveUrl = archiveMatch
+        ? "https://raw.githubusercontent.com/" + OWNER + "/" + REPO +
+          "/40ef727e4eb93f9ce26521807134fc29c254c536/" +
+          encodeGitHubPath(archiveMatch.path)
+        : "";
+      const currentUrl = source ? "https://raw.githubusercontent.com/" +
+        OWNER + "/" + REPO + "/" +
+        (file.size > 1000 ? "master" : "40ef727e4eb93f9ce26521807134fc29c254c536") + "/" +
+        encodeGitHubPath(source.path) : "";
+      return {
+        name: file.path.split("/").pop(),
+        path: file.path,
+        url: currentUrl,
+        fallbackUrl: archiveUrl && archiveUrl !== currentUrl ? archiveUrl : "",
+        available: Boolean(source),
+        order: (file.path.match(/^(\d{3})\s/) || [null, "999"])[1]
+      };
+    }).concat(replacementTracks).sort((a, b) => {
+      const aNumbered = /^\d{3}\s/.test(a.name);
+      const bNumbered = /^\d{3}\s/.test(b.name);
+      if (aNumbered && bNumbered) return Number(a.order) - Number(b.order);
+      if (aNumbered) return -1;
+      if (bNumbered) return 1;
+      if (a.name === "M.mp3") return -1;
+      if (b.name === "M.mp3") return 1;
+      return a.name.localeCompare(b.name, "sr");
+    });
+
+    if (!tracks.length) throw new Error("Nema MP3 datoteka u repozitorijumu.");
+
+    renderTracks();
+    const playable = tracks.filter(track => track.available).length;
+    say("Dostupno pjesama: " + playable + " od " + tracks.length +
+      (adUrl ? ". Reklama m.mp3 nakon svake 2 završene pjesme." :
+      ". Upozorenje: m.mp3 reklama nije pronađena ili je prazna."));
+    nowPlaying.textContent = "Izaberi pjesmu sa liste.";
+  } catch (error) {
+    console.error(error);
+    say("Greška pri traženju pjesama: " + error.message);
+    nowPlaying.textContent = "Lista pjesama nije učitana.";
+  }
+}
+async function loadAndPlayUrl(url, track) {
+  audio.pause();
+  audio.removeAttribute("src");
+  audio.load();
+
+  await new Promise((resolve, reject) => {
+    let finished = false;
+    const timer = setTimeout(() => finish(reject, new Error(
+      "Učitavanje traje predugo: " + track.path
+    )), 20000);
+
+    function cleanup() {
+      clearTimeout(timer);
+      audio.removeEventListener("canplay", onReady);
+      audio.removeEventListener("error", onError);
+    }
+    function finish(callback, value) {
+      if (finished) return;
+      finished = true;
+      cleanup();
+      callback(value);
+    }
+    function onReady() { finish(resolve); }
+    function onError() {
+      finish(reject, new Error("MP3 nije dostupan ili nije podržan: " + track.path));
+    }
+
+    audio.addEventListener("canplay", onReady);
+    audio.addEventListener("error", onError);
+    audio.src = url;
+    audio.load();
+  });
+
+  await audio.play();
+}
+
+async function playTrack(index) {
+  if (busy || !tracks.length) return;
+
+  isPlayingAd = false;
+  busy = true;
+  currentIndex = (index + tracks.length) % tracks.length;
+  const track = tracks[currentIndex];
+  if (!track.available || !track.url) {
+    renderTracks();
+    nowPlaying.textContent = "⚠️ " + track.name;
+    updateSongLikes(track);
+    say("Za ovu pjesmu nema ispravnog snimka ni u starijoj verziji GitHuba.");
+    busy = false;
+    return;
+  }
+
+  audio.pause();
+  audio.removeAttribute("src");
+  audio.load();
+
+  nowPlaying.textContent = "🎵 " + track.name;
+  updateSongLikes(track);
+  renderTracks();
+  playButton.textContent = "▶ Pusti";
+  say("Učitavam: " + track.path);
+
+  try {
+    await loadAndPlayUrl(track.url, track);
+    say("Sada svira: " + track.name);
+    playButton.textContent = "⏸ Pauza";
+  } catch (firstError) {
+    // Ako trenutni MP3 ne može da se učita, automatski pokušaj arhivsku kopiju.
+    if (track.fallbackUrl && track.fallbackUrl !== track.url) {
+      try {
+        say("Glavni snimak ne radi; pokušavam rezervnu kopiju za: " + track.name);
+        await loadAndPlayUrl(track.fallbackUrl, track);
+        track.url = track.fallbackUrl;
+        say("Sada svira rezervna kopija: " + track.name);
+        playButton.textContent = "⏸ Pauza";
+        return;
+      } catch (fallbackError) {
+        console.error("Nije uspjela ni rezervna kopija:", fallbackError);
+        firstError = new Error(
+          "Ne rade ni glavni ni rezervni snimak: " + track.name +
+          ". " + fallbackError.message
+        );
+      }
+    }
+    console.error(firstError);
+    say(firstError.message);
+    nowPlaying.textContent = "Ne mogu pustiti: " + track.name;
+  } finally {
+    busy = false;
+  }
+}
+
+async function playAdvertisement() {
+  if (!adUrl) {
+    isPlayingAd = false;
+    say("Reklama M.mp3 nije pronađena; nastavljam radio.");
+    nextTrack();
+    return;
+  }
+
+  isPlayingAd = true;
+  audio.pause();
+  audio.removeAttribute("src");
+  audio.load();
+  nowPlaying.textContent = "📢 Reklama M.mp3";
+  renderTracks();
+  say("📢 Učitavam reklamu M.mp3...");
+
+  try {
+    await new Promise((resolve, reject) => {
+      let settled = false;
+      const timer = setTimeout(() => finish(reject, new Error("Reklama se nije učitala na vrijeme.")), 15000);
+
+      function cleanup() {
+        clearTimeout(timer);
+        audio.removeEventListener("canplay", onReady);
+        audio.removeEventListener("error", onError);
+      }
+      function finish(callback, value) {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        callback(value);
+      }
+      function onReady() { finish(resolve); }
+      function onError() { finish(reject, new Error("Ne mogu učitati M.mp3.")); }
+
+      audio.addEventListener("canplay", onReady);
+      audio.addEventListener("error", onError);
+      audio.src = adUrl;
+      audio.load();
+    });
+
+    await audio.play();
+    say("📢 Sada svira reklama M.mp3.");
+  } catch (error) {
+    console.error(error);
+    isPlayingAd = false;
+    say("Greška pri puštanju reklame M.mp3; nastavljam radio.");
+    nextTrack();
+  }
+}
+
+function nextTrack() {
+  if (!tracks.length || busy) return;
+  isPlayingAd = false;
+
+  const playableIndexes = tracks
+    .map((track, index) => track.available ? index : -1)
+    .filter(index => index >= 0);
+  if (!playableIndexes.length) {
+    say("Nema ispravnih snimaka za puštanje.");
+    return;
+  }
+
+  let index;
+  if (shuffle && playableIndexes.length > 1) {
+    const choices = playableIndexes.filter(i => i !== currentIndex);
+    index = choices[Math.floor(Math.random() * choices.length)];
+  } else {
+    const startAt = currentIndex < 0 ? 0 : currentIndex + 1;
+    index = playableIndexes.find(i => i >= startAt);
+    if (index === undefined) index = playableIndexes[0];
+  }
+  playTrack(index);
+}
+function previousTrack() {
+  if (!tracks.length || busy) return;
+
+  if (audio.currentTime > 3) {
+    audio.currentTime = 0;
+    return;
+  }
+
+  const playableIndexes = tracks
+    .map((track, index) => track.available ? index : -1)
+    .filter(index => index >= 0);
+
+  if (!playableIndexes.length) {
+    say("Nema ispravnih snimaka za puštanje.");
+    return;
+  }
+
+  // Pronađi prethodnu dostupnu pjesmu i preskoči nedostupne snimke.
+  let index = playableIndexes.filter(i => i < currentIndex).pop();
+  if (index === undefined) index = playableIndexes[playableIndexes.length - 1];
+
+  playTrack(index);
+}
+
+playButton.addEventListener("click", async () => {
+  if (!tracks.length) {
+    await loadTracks();
+    return;
+  }
+
+  if (audio.paused) {
+    if (currentIndex < 0 || !audio.src) {
+      playTrack(0);
+    } else {
+      try {
+        await audio.play();
+      } catch (error) {
+        say("Reprodukcija nije uspjela: " + error.message);
+      }
+    }
+  } else {
+    audio.pause();
+  }
+});
+
+document.getElementById("next").addEventListener("click", nextTrack);
+document.getElementById("previous").addEventListener("click", previousTrack);
+
+shuffleButton.addEventListener("click", () => {
+  shuffle = !shuffle;
+  shuffleButton.classList.toggle("active", shuffle);
+  shuffleButton.textContent =
+    shuffle ? "🔀 Nasumično: DA" : "🔀 Nasumično: NE";
+  shuffleButton.setAttribute("aria-pressed", String(shuffle));
+});
+
+likeButton.addEventListener("click", async () => {
+  if (!selectedLikeKey || likeButton.disabled) return;
+  const likes = getMyLikes();
+  if (likes[selectedLikeKey]) return;
+  likeButton.disabled = true;
+  likeCount.textContent = "Bilježim lajk...";
+  try {
+    const response = await fetch(SUPABASE_URL + "/rest/v1/rpc/add_song_like", {
+      method: "POST",
+      headers: {
+        apikey: SUPABASE_KEY,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ p_song_key: selectedLikeKey })
+    });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    sharedLikeCount = Number(await response.json()) || 0;
+    likes[selectedLikeKey] = true;
+    localStorage.setItem(LIKES_KEY, JSON.stringify(likes));
+    renderLikeState();
+  } catch (error) {
+    console.error("Greška pri čuvanju lajka:", error);
+    likeCount.textContent = "Lajk nije sačuvan. Provjeri da li je SQL upit uspješno izvršen.";
+    likeButton.disabled = false;
+  }
+});
+
+search.addEventListener("input", renderTracks);
+
+audio.addEventListener("ended", () => {
+  if (isPlayingAd) {
+    isPlayingAd = false;
+    say("Reklama završena; nastavljam sljedeću pjesmu.");
+    nextTrack();
+    return;
+  }
+
+  completedSongsSinceAd++;
+  if (completedSongsSinceAd >= 2) {
+    completedSongsSinceAd = 0;
+    playAdvertisement();
+  } else {
+    say("Pjesma završena (" + completedSongsSinceAd + "/2); nastavljam radio.");
+    nextTrack();
+  }
+});
+
+audio.addEventListener("play", () => {
+  playButton.textContent = "⏸ Pauza";
+});
+
+audio.addEventListener("pause", () => {
+  playButton.textContent = "▶ Pusti";
+});
+
+// Namjerno ne preskače automatski neispravnu datoteku.
+// Prikazuje grešku umjesto vrćenja kroz cijelu listu.
+audio.addEventListener("error", () => {
+  if (currentIndex >= 0) {
+    say("Greška zvuka. Provjeri MP3 link za: " +
+      tracks[currentIndex].path);
+  }
+});
+
+loadTracks();
+</script>
 </body>
 </html>
