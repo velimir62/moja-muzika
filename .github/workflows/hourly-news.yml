@@ -38,7 +38,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install Serbian speech generator
-        run: python -m pip install --disable-pip-version-check gTTS==2.5.4 edge-tts
+        run: python -m pip install --disable-pip-version-check edge-tts
 
       - name: Create hourly news MP3
         run: python news/build_news.py
