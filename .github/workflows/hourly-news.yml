@@ -1,13 +1,45 @@
-name: Veljo Radio - news source
+name: Veljo Radio - hourly news
 
-# Automatic MP3 generation is disabled. The official RTV audio is hosted
-# by its publisher, which prohibits reposting the programme on other sites.
 on:
+  schedule:
+    - cron: "7 * * * *"
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
-  notice:
+  build-news:
     runs-on: ubuntu-latest
     steps:
-      - name: Explain official news source
-        run: echo "News MP3 generation is disabled. Listen to the official Radio Novi Sad bulletin at https://media.rtv.rs/sr_lat/novosti"
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: master
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install speech and audio tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install --upgrade pip
+          pip install edge-tts
+
+      - name: Build Serbian news bulletin
+        run: python news/build_news.py
+
+      - name: Publish bulletin MP3
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add news/news.mp3
+          if git diff --cached --quiet; then
+            echo "News MP3 has not changed."
+          else
+            git commit -m "Update hourly Serbian news bulletin"
+            git push
+          fi
