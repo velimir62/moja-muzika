@@ -14,11 +14,10 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 FEEDS = [
-    ("RTS", "https://www.rts.rs/vesti/rss.html", 5),
-    ("N1", "https://n1info.rs/feed/", 5),
+    ("RTS", "https://www.rts.rs/vesti/rss.html", 8),
 ]
 OUT = Path("news/news.mp3")
-MAX_ITEMS = 6
+MAX_ITEMS = 5
 VOICE = "sr-RS-SophieNeural"
 SPEAKING_RATE = "-5%"
 PITCH = "-2Hz"
@@ -193,13 +192,11 @@ def main():
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUT.parent) as work:
         workdir = Path(work)
-        # Keep the bulletin short: no weather section, dates, or numeric
-        # forecasts. Every spoken segment is generated separately in Serbian.
-        spoken_items = [bulletin_intro()]
-        spoken_items.extend(
+        # Start immediately with the first Serbian headline and stop exactly
+        # after the last headline. No spoken station ident or outro.
+        spoken_items = [
             title.rstrip(".!? ") + "." for _region, title in unique
-        )
-        spoken_items.append("Kraj vijesti. Slušate Veljo radio.")
+        ]
 
         concat_list = workdir / "concat.txt"
         clip_paths = []
