@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Build a Serbian-language hourly news bulletin with a natural neural voice."""
+"""Build a Serbian-only news bulletin: headline clips, with clean silent gaps."""
 import asyncio
 import html
 import re
+import subprocess
 import tempfile
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -14,7 +15,6 @@ FEEDS = [
 ]
 OUT = Path("news/news.mp3")
 MAX_ITEMS = 7
-
 VOICE = "sr-RS-NicholasNeural"
 SPEAKING_RATE = "-5%"
 PITCH = "-2Hz"
@@ -23,8 +23,9 @@ PITCH = "-2Hz"
 def clean(value):
     value = html.unescape(value or "")
     value = re.sub(r"<[^>]+>", " ", value)
+    value = re.sub(r"[\u200b-\u200f\ufeff]", "", value)
     value = re.sub(r"\s+", " ", value)
-    return value.strip()
+    return value.strip(" \t\r\n-–—|")
 
 
 def read_feed(region, url, limit):
@@ -52,6 +53,10 @@ async def make_speech(text, destination):
     await communicate.save(str(destination))
 
 
+def run_ffmpeg(args):
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *args], check=True)
+
+
 def main():
     news = []
     errors = []
@@ -76,25 +81,45 @@ def main():
             + "; ".join(errors)
         )
 
-    # Keep the bulletin free of spoken intros, regional labels and outros.
-    # Those transition phrases were the source of the unwanted sounds.
-    # Read only the actual headlines, in their feed order.
-    lines = [f"{title}." for _region, title in unique]
-
-    speech_text = " ".join(lines)
+    # No intro, no regional announcements, no outro. Each headline is synthesized
+    # independently so a TTS glitch cannot contaminate the middle/end of one long utterance.
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(suffix=".mp3", dir=OUT.parent, delete=False) as tmp:
-        temp_path = Path(tmp.name)
-    try:
-        asyncio.run(make_speech(speech_text, temp_path))
-        if not temp_path.exists() or temp_path.stat().st_size < 5000:
-            raise RuntimeError("Neuralni TTS nije napravio ispravan MP3; stari fajl nije promijenjen.")
-        temp_path.replace(OUT)
-    finally:
-        if temp_path.exists():
-            temp_path.unlink()
+    with tempfile.TemporaryDirectory(dir=OUT.parent) as work:
+        workdir = Path(work)
+        clips = []
+        for index, (_region, title) in enumerate(unique, start=1):
+            clip = workdir / f"headline-{index:02d}.mp3"
+            asyncio.run(make_speech(title.rstrip(".!? ") + ".", clip))
+            if not clip.exists() or clip.stat().st_size < 2000:
+                raise RuntimeError(f"TTS nije napravio ispravan snimak naslova {index}; stari MP3 ostaje.")
+            clips.append(clip)
 
-    print(f"Created {OUT} ({OUT.stat().st_size} bytes) with {len(unique)} headlines using {VOICE}.")
+        silence = workdir / "silence.mp3"
+        run_ffmpeg([
+            "-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono",
+            "-t", "0.7", "-codec:a", "libmp3lame", "-q:a", "9", str(silence)
+        ])
+
+        concat_list = workdir / "concat.txt"
+        entries = []
+        for clip in clips:
+            entries.append(f"file '{clip.as_posix()}'")
+            entries.append(f"file '{silence.as_posix()}'")
+        concat_list.write_text("\n".join(entries) + "\n", encoding="utf-8")
+
+        temp_output = workdir / "news-final.mp3"
+        run_ffmpeg([
+            "-f", "concat", "-safe", "0", "-i", str(concat_list),
+            "-vn", "-codec:a", "libmp3lame", "-b:a", "128k",
+            str(temp_output)
+        ])
+        if not temp_output.exists() or temp_output.stat().st_size < 5000:
+            raise RuntimeError("Završni MP3 nije ispravan; stari fajl ostaje.")
+        temp_copy = OUT.with_suffix(".new.mp3")
+        temp_copy.write_bytes(temp_output.read_bytes())
+        temp_copy.replace(OUT)
+
+    print(f"Created {OUT} ({OUT.stat().st_size} bytes) with {len(unique)} separate Serbian headline clips.")
     for region, title in unique:
         print(f"- [{region}] {title}")
 
