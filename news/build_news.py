@@ -38,7 +38,6 @@ WEATHER_CODES = {
     77: "snježna zrna", 80: "kratkotrajni pljuskovi",
     81: "pljuskovi", 82: "jaki pljuskovi",
     85: "snježni pljuskovi", 86: "jaki snježni pljuskovi",
-     drizzle: "rosulja",
     95: "grmljavina", 96: "grmljavina uz grad", 99: "jaka grmljavina uz grad",
 }
 DAY_NAMES = ["ponedjeljak", "utorak", "srijeda", "četvrtak", "petak", "subota", "nedjelja"]
