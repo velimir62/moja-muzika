@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build Serbian news headlines followed by a mandatory weather forecast."""
+"""Build a short Serbian bulletin from RTS and N1 headlines."""
 import asyncio
 import datetime as dt
 import html
@@ -14,11 +14,11 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 FEEDS = [
-    ("Srbije", "https://feeds.feedburner.com/RtvSveVesti", 4),
-    ("Republike Srpske", "https://www.rtrs.tv/vijesti/rss.php", 4),
+    ("RTS", "https://www.rts.rs/vesti/rss.html", 5),
+    ("N1", "https://n1info.rs/feed/", 5),
 ]
 OUT = Path("news/news.mp3")
-MAX_ITEMS = 7
+MAX_ITEMS = 6
 VOICE = "sr-RS-SophieNeural"
 SPEAKING_RATE = "-5%"
 PITCH = "-2Hz"
@@ -72,8 +72,8 @@ YEAR_ENDINGS = {
 
 
 def bulletin_intro():
-    # Keep the intro short and avoid TTS mispronunciation of dates and numbers.
-    return "Veljo vijesti. Najvažnije informacije iz Srbije i Republike Srpske."
+    # Short, simple Serbian opening; no date or numbers for the voice to misread.
+    return "Veljo radio. Vijesti."
 
 
 
@@ -193,13 +193,13 @@ def main():
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUT.parent) as work:
         workdir = Path(work)
-        # Synthesize each Serbian sentence in its own request so a faulty
-        # TTS chunk cannot insert a foreign-language fragment mid-bulletin.
+        # Keep the bulletin short: no weather section, dates, or numeric
+        # forecasts. Every spoken segment is generated separately in Serbian.
         spoken_items = [bulletin_intro()]
         spoken_items.extend(
             title.rstrip(".!? ") + "." for _region, title in unique
         )
-        spoken_items.append("To su bile vijesti na Veljo radiju.")
+        spoken_items.append("Kraj vijesti. Slušate Veljo radio.")
 
         concat_list = workdir / "concat.txt"
         clip_paths = []
