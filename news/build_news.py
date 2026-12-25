@@ -76,17 +76,10 @@ def main():
             + "; ".join(errors)
         )
 
-    # Speak only clean headlines. Group by region so the announcer does not
-    # repeat transition phrases before every single headline. Avoid ellipses:
-    # they can cause awkward inserted sounds/pauses in neural speech.
-    lines = ["Veljo Radio. Slijedi pregled vijesti."]
-    for region in ("Republike Srpske", "Srbije"):
-        regional_titles = [title for item_region, title in unique if item_region == region]
-        if not regional_titles:
-            continue
-        lines.append(f"Vijesti iz {region}.")
-        lines.extend(f"{title}." for title in regional_titles)
-    lines.append("To je bio pregled vijesti. Nastavljamo sa muzikom.")
+    # Keep the bulletin free of spoken intros, regional labels and outros.
+    # Those transition phrases were the source of the unwanted sounds.
+    # Read only the actual headlines, in their feed order.
+    lines = [f"{title}." for _region, title in unique]
 
     speech_text = " ".join(lines)
     OUT.parent.mkdir(parents=True, exist_ok=True)
