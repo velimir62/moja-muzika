@@ -14,10 +14,11 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 FEEDS = [
-    ("RTS", "https://www.rts.rs/vesti/rss.html", 8),
+    ("RTS", "https://www.rts.rs/vesti/rss.html", 4),
+    ("RTRS", "https://www.rtrs.tv/vijesti/rss.php", 4),
 ]
 OUT = Path("news/news.mp3")
-MAX_ITEMS = 5
+MAX_ITEMS = 6
 VOICE = "sr-RS-SophieNeural"
 SPEAKING_RATE = "-5%"
 PITCH = "-2Hz"
@@ -223,7 +224,7 @@ def main():
         temp_copy.write_bytes(temp_output.read_bytes())
         temp_copy.replace(OUT)
 
-    print(f"Created {OUT} ({OUT.stat().st_size} bytes): {len(unique)} headlines from RTV and RTRS.")
+    print(f"Created {OUT} ({OUT.stat().st_size} bytes): {len(unique)} Serbian headlines from RTS and RTRS.")
     for region, title in unique:
         print(f"- [{region}] {title}")
 
