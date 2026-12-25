@@ -76,12 +76,17 @@ def main():
             + "; ".join(errors)
         )
 
-    # Speak headlines only. RSS descriptions can contain foreign-language
-    # fragments, web prompts, or other text that does not belong on air.
-    lines = ["Veljo Radio. ... Slijedi pregled vijesti."]
-    for region, title in unique:
-        lines.append(f"Vijesti iz {region}. ... {title}.")
-    lines.append("To je bio pregled vijesti. ... Nastavljamo sa muzikom.")
+    # Speak only clean headlines. Group by region so the announcer does not
+    # repeat transition phrases before every single headline. Avoid ellipses:
+    # they can cause awkward inserted sounds/pauses in neural speech.
+    lines = ["Veljo Radio. Slijedi pregled vijesti."]
+    for region in ("Republike Srpske", "Srbije"):
+        regional_titles = [title for item_region, title in unique if item_region == region]
+        if not regional_titles:
+            continue
+        lines.append(f"Vijesti iz {region}.")
+        lines.extend(f"{title}." for title in regional_titles)
+    lines.append("To je bio pregled vijesti. Nastavljamo sa muzikom.")
 
     speech_text = " ".join(lines)
     OUT.parent.mkdir(parents=True, exist_ok=True)
