@@ -67,7 +67,7 @@ jobs:
               exit 0
             fi
 
-            git add news/news.mp3
+            git add -f news/news.mp3
             git commit -m "Update hourly news bulletin"
 
             if git push origin HEAD:master; then
