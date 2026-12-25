@@ -212,10 +212,8 @@ def main():
                 )
             clip_paths.append(clip)
 
-        concat_list.write_text(
-            "".join(f"file '{clip.as_posix()}'\n" for clip in clip_paths),
-            encoding="utf-8",
-        )
+        concat_lines = [f"file '{clip.as_posix()}'" for clip in clip_paths]
+        concat_list.write_text(chr(10).join(concat_lines) + chr(10), encoding="utf-8")
         temp_output = workdir / "news-final.mp3"
         run_ffmpeg([
             "-f", "concat", "-safe", "0", "-i", str(concat_list),
