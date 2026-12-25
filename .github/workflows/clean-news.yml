@@ -3,7 +3,7 @@ name: Clean Veljo news audio
 on:
   push:
     paths:
-      - ".github/workflows/clean-news.yml"
+      - "news/clean_trigger.txt"
   workflow_dispatch:
 
 permissions:
