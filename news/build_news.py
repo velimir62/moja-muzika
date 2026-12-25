@@ -193,10 +193,11 @@ def main():
     with tempfile.TemporaryDirectory(dir=OUT.parent) as work:
         workdir = Path(work)
         clips = []
-        spoken_items = [bulletin_intro()]
+        # Keep the bulletin free of the faulty spoken intro/outro clips.
+        # Start directly with the Serbian headlines and finish with the forecast.
+        spoken_items = []
         spoken_items.extend(title.rstrip(".!? ") + "." for _region, title in unique)
         spoken_items.append(forecast_text)
-        spoken_items.append("Slušali ste vijesti na Veljo radiju.")
 
         for index, spoken_text in enumerate(spoken_items, start=1):
             clip = workdir / f"part-{index:02d}.mp3"
