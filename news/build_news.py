@@ -213,7 +213,7 @@ def main():
             clip_paths.append(clip)
 
         concat_list.write_text(
-            "".join(f"file '{clip.as_posix()}'\\n" for clip in clip_paths),
+            "".join(f"file '{clip.as_posix()}'\n" for clip in clip_paths),
             encoding="utf-8",
         )
         temp_output = workdir / "news-final.mp3"
