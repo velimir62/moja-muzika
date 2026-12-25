@@ -14,8 +14,8 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 FEEDS = [
+    ("Srbije", "https://feeds.feedburner.com/RtvSveVesti", 4),
     ("Republike Srpske", "https://www.rtrs.tv/vijesti/rss.php", 4),
-    ("Srbije", "https://www.rts.rs/vesti/rss.html", 4),
 ]
 OUT = Path("news/news.mp3")
 MAX_ITEMS = 7
@@ -72,18 +72,8 @@ YEAR_ENDINGS = {
 
 
 def bulletin_intro():
-    today = dt.datetime.now(ZoneInfo("Europe/Belgrade")).date()
-    year_remainder = today.year - 2000
-    if not 0 <= year_remainder <= 31:
-        raise RuntimeError(f"Godina {today.year} nije podržana za izgovor datuma.")
-    year_words = "dvije hiljade"
-    if year_remainder:
-        year_words += " " + YEAR_ENDINGS[year_remainder]
-    return (
-        f"Veljo vijesti za {DAY_NAMES[today.weekday()]}, "
-        f"{DAY_ORDINALS[today.day]} {MONTH_NAMES[today.month - 1]} "
-        f"{year_words} godine."
-    )
+    # Keep the intro short and avoid TTS mispronunciation of dates and numbers.
+    return "Veljo vijesti. Najvažnije informacije iz Srbije i Republike Srpske."
 
 
 
@@ -200,10 +190,6 @@ def main():
             + "; ".join(errors)
         )
 
-    # Forecast is required: if weather data or its speech clip fails, do not
-    # publish an incomplete bulletin and keep the previous MP3 intact.
-    forecast_text = weather_forecast()
-
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUT.parent) as work:
         workdir = Path(work)
@@ -213,8 +199,7 @@ def main():
         spoken_items.extend(
             title.rstrip(".!? ") + "." for _region, title in unique
         )
-        spoken_items.append(forecast_text)
-        spoken_items.append("Slušali ste vijesti na Veljo radiju.")
+        spoken_items.append("To su bile vijesti na Veljo radiju.")
 
         concat_list = workdir / "concat.txt"
         clip_paths = []
@@ -241,10 +226,10 @@ def main():
         temp_copy.write_bytes(temp_output.read_bytes())
         temp_copy.replace(OUT)
 
-    print(f"Created {OUT} ({OUT.stat().st_size} bytes): {len(unique)} headlines + weather forecast.")
+    print(f"Created {OUT} ({OUT.stat().st_size} bytes): {len(unique)} headlines from RTV and RTRS.")
     for region, title in unique:
         print(f"- [{region}] {title}")
-    print(f"- WEATHER: {forecast_text}")
+
 
 
 if __name__ == "__main__":
