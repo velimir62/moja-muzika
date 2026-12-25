@@ -1,0 +1,64 @@
+name: Clean Veljo news audio
+
+on:
+  push:
+    paths:
+      - ".github/workflows/clean-news.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  clean:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect and trim leading/trailing silence
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          test -s news/news.mp3
+          echo "=== BEFORE: ffprobe ==="
+          ffprobe -v error -show_entries format=duration,bit_rate -show_entries stream=codec_name,channels,sample_rate -of default=noprint_wrappers=1 news/news.mp3
+          echo "=== SILENCE DETECTION (-45 dB, 0.3 s) ==="
+          ffmpeg -hide_banner -i news/news.mp3 -af silencedetect=noise=-45dB:d=0.3 -f null - 2>&1 | tee /tmp/silence.log || true
+          DURATION=$(ffprobe -v error -show_entries format=duration -of csv=p=0 news/news.mp3)
+          read -r START END < <(python3 - "$DURATION" <<'PY'
+          import re, sys
+          duration=float(sys.argv[1])
+          log=open('/tmp/silence.log', encoding='utf-8', errors='replace').read()
+          starts=[float(x) for x in re.findall(r'silence_start: ([0-9.]+)', log)]
+          ends=[float(x) for x in re.findall(r'silence_end: ([0-9.]+)', log)]
+          start=0.0
+          end=duration
+          if starts and starts[0] <= 0.10 and ends:
+              start=ends[0]
+          if starts and starts[-1] > start and re.search(r'silence_start: [0-9.]+\s*$', log):
+              end=starts[-1]
+          print(f"{start:.3f} {end:.3f}")
+          PY
+          )
+          echo "=== CUT POINTS: start=${START}s end=${END}s (original duration ${DURATION}s) ==="
+          if python3 - "$START" "$END" "$DURATION" <<'PY'
+          import sys
+          start,end,duration=map(float,sys.argv[1:])
+          raise SystemExit(0 if start>0.05 or end<duration-0.05 else 1)
+          PY
+          then
+            ffmpeg -hide_banner -y -i news/news.mp3 -ss "$START" -to "$END" -map 0:a:0 -c:a libmp3lame -q:a 2 -map_metadata -1 news/news_clean.mp3
+            mv news/news_clean.mp3 news/news.mp3
+            echo "=== AFTER: ffprobe ==="
+            ffprobe -v error -show_entries format=duration,bit_rate -show_entries stream=codec_name,channels,sample_rate -of default=noprint_wrappers=1 news/news.mp3
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -f news/news.mp3
+            git commit -m "news: remove leading and trailing silence"
+            git push origin HEAD:master
+            echo "Trimmed and published news/news.mp3."
+          else
+            echo "No leading or trailing silence detected; audio left unchanged."
+          fi
