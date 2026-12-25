@@ -122,8 +122,7 @@
 
   <div class="card">
     <button id="playBtn">▶ SLUŠAJ RADIO UŽIVO</button>
-    <p style="margin:20px 0 0;color:var(--dim);line-height:1.6">Zvanične dnevne vijesti na srpskom jeziku slušaj na Radio-televiziji Vojvodine:</p>
-    <p style="margin:10px 0 0"><a href="https://media.rtv.rs/sr_lat/novosti" target="_blank" rel="noopener noreferrer" style="color:#b9a8ff;font-weight:700">📰 OTVORI NAJNOVIJE VIJESTI — RADIO NOVI SAD</a></p>
+    <p style="margin:20px 0 0;color:var(--dim);line-height:1.6">📰 Vijesti na srpskom jeziku — svakog sata u 09:30, 10:30, 11:30 i tako redom, po vremenu u Srbiji.</p>
     <div id="nowwrap" hidden>
       <div class="np-label">SADA SVIRA</div>
       <div class="np-title" id="np-title">…</div>
@@ -305,6 +304,9 @@
 const OWNER = "velimir62";          // tvoj GitHub nalog
 const REPO  = "moja-muzika";        // repository sa pjesmama
 const BRANCH= "master";             // grana (kod tebe je master)
+const NEWS_URL = "https://raw.githubusercontent.com/velimir62/moja-muzika/master/news/news.mp3";
+let newsPlaying = false;
+let lastNewsKey = "";
 const BASE  = `https://${OWNER}.github.io/${REPO}/`;
 // Početak emitovanja stanice (UTC). Program se računa od tog trenutka
 // i vrti u krug zauvek. Promijeni samo ako hoćeš da program krene iz početka.
@@ -401,6 +403,7 @@ function idxAt(p){
 
 /* ================= REPRODUKCIJA ================= */
 function playAt(){
+  if (newsPlaying) return;
   const p   = posNow();
   const idx = idxAt(p);
   const off = Math.max(0, (p - starts[idx]) / 1000);
@@ -419,6 +422,14 @@ function playAt(){
 }
 
 function paintLive(){
+  if (newsPlaying){
+    const off = audio.currentTime || 0;
+    const dur = isFinite(audio.duration) ? audio.duration : 0;
+    $("np-title").textContent = "📰 Vijesti — RTS i RTRS";
+    $("bar-fill").style.width = dur ? Math.min(100, off / dur * 100) + "%" : "0%";
+    $("np-time").textContent = `${fmt(off)} / ${fmt(dur)}`;
+    return;
+  }
   if (manualMode && manualTrack){
     const off = audio.currentTime || 0;
     const dur = isFinite(audio.duration) ? audio.duration : 0;
@@ -502,6 +513,7 @@ $("returnLive").addEventListener("click", () => {
 $("playBtn").addEventListener("click", () => {
   if (!tracks.length) return;
   playing = true;
+  checkNewsSchedule();
   $("playBtn").hidden = true;
   $("nowwrap").hidden = false;
   $("status").textContent = "";
@@ -509,6 +521,13 @@ $("playBtn").addEventListener("click", () => {
 });
 
 audio.addEventListener("ended", () => {
+  if (newsPlaying){
+    newsPlaying = false;
+    currentIdx = -1;
+    $("status").textContent = "Vijesti su završene — nastavljam muzički program.";
+    playAt();
+    return;
+  }
   if (manualMode){
     manualMode = false;
     manualTrack = null;
@@ -522,9 +541,45 @@ audio.addEventListener("ended", () => {
 });
 
 audio.addEventListener("error", () => {
+  if (newsPlaying){
+    newsPlaying = false;
+    currentIdx = -1;
+    $("status").textContent = "Vijesti trenutno nisu dostupne — nastavljam muzički program.";
+    if (playing && !manualMode) playAt();
+    return;
+  }
   if (playing) $("status").textContent =
     "Problem sa učitavanjem pjesme — čekam sljedeću u programu…";
 });
+
+function checkNewsSchedule(){
+  if (!playing || manualMode || newsPlaying) return;
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Belgrade",
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit",
+    hourCycle: "h23"
+  }).formatToParts(new Date());
+  const value = Object.fromEntries(parts.map(p => [p.type, p.value]));
+  if (value.minute !== "30") return;
+  const key = `${value.year}-${value.month}-${value.day}-${value.hour}`;
+  if (lastNewsKey === key) return;
+  lastNewsKey = key;
+  newsPlaying = true;
+  currentIdx = -1;
+  audio.pause();
+  audio.src = NEWS_URL;
+  audio.load();
+  audio.play().then(() => {
+    $("status").textContent = "Emitujemo vijesti sa RTS-a i RTRS-a.";
+    paintLive();
+  }).catch(() => {
+    newsPlaying = false;
+    currentIdx = -1;
+    $("status").textContent = "Vijesti nisu mogle početi — nastavljam muzički program.";
+    if (playing && !manualMode) playAt();
+  });
+}
 
 async function init(){
   const st = $("status");
@@ -558,8 +613,11 @@ async function init(){
 
     $("upnext").hidden = false;
     paintUpNext();
-    setInterval(() => {          // jednom u sekundu: prati sat, popravlja kašnjenje
-      if (playing && !manualMode){ playAt(); }
+    setInterval(() => {          // prati muziku i raspored vijesti po vremenu Srbije
+      if (playing && !manualMode){
+        checkNewsSchedule();
+        if (!newsPlaying) playAt();
+      }
       paintLive();
     }, 1000);
     setInterval(paintUpNext, 15000);
