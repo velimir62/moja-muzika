@@ -1,1 +1,1 @@
-Run speech transcription on the newly published female Serbian voice MP3.
+Transcribe the newly published RTS and N1 short bulletin, including its beginning and ending.
