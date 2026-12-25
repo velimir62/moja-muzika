@@ -124,8 +124,21 @@ def weather_forecast():
         })
         url = "https://api.open-meteo.com/v1/forecast?" + params
         request = urllib.request.Request(url, headers={"User-Agent": "VeljoRadioNews/1.0"})
-        with urllib.request.urlopen(request, timeout=25) as response:
-            data = json.loads(response.read().decode("utf-8"))
+        data = None
+        last_error = None
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(request, timeout=25) as response:
+                    data = json.loads(response.read().decode("utf-8"))
+                break
+            except Exception as exc:
+                last_error = exc
+                if attempt < 2:
+                    import time
+                    time.sleep(3 * (attempt + 1))
+        if data is None:
+            print(f"Weather unavailable for {place}: {last_error}")
+            continue
         daily = data["daily"]
         if not daily.get("time") or len(daily["time"]) < 2:
             raise RuntimeError(f"Nema potpune vremenske prognoze za {place}.")
@@ -146,6 +159,8 @@ def weather_forecast():
                 sentence += f" Vjerovatnoća padavina je {round(rain)} posto."
             sentence += f" Najveća brzina vjetra oko {wind} kilometara na čas."
             parts.append(sentence)
+    if len(parts) == 1:
+        parts.append("Vremenska prognoza trenutno nije dostupna zbog privremenog prekida izvora podataka.")
     return " ".join(parts)
 
 
