@@ -1,85 +1,13 @@
-name: Veljo Radio - hourly news
-# Scheduled generation runs every hour.
+name: Veljo Radio - news source
 
+# Automatic MP3 generation is disabled. The official RTV audio is hosted
+# by its publisher, which prohibits reposting the programme on other sites.
 on:
-  push:
-    paths:
-      - "news/build_news.py"
-      - "radio.html"
-      - ".github/workflows/hourly-news.yml"
-  schedule:
-    - cron: "7 * * * *"
   workflow_dispatch:
 
-permissions:
-  contents: write
-
-concurrency:
-  group: veljo-radio-hourly-news
-  cancel-in-progress: false
-
 jobs:
-  build-news:
+  notice:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-        with:
-          filter: blob:none
-          sparse-checkout: |
-            news/
-            .github/workflows/
-          sparse-checkout-cone-mode: false
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install audio tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
-
-      - name: Install Serbian speech generator
-        run: python -m pip install --disable-pip-version-check edge-tts
-
-      - name: Create hourly news MP3
-        run: python news/build_news.py
-
-      - name: Publish news MP3
-        run: |
-          # Keep the newly generated binary outside the Git worktree. If another
-          # commit updates master during generation, rebase would conflict on MP3.
-          cp news/news.mp3 /tmp/veljo-news.mp3
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          for attempt in 1 2 3 4 5; do
-            git fetch origin master
-            git reset --hard origin/master
-            mkdir -p news
-            cp /tmp/veljo-news.mp3 news/news.mp3
-
-            git add -f news/news.mp3
-
-            if git diff --cached --quiet -- news/news.mp3; then
-              echo "News audio is already current; nothing to publish."
-              exit 0
-            fi
-            git commit -m "Update hourly news bulletin"
-
-            if git push origin HEAD:master; then
-              echo "Published hourly news MP3 successfully."
-              exit 0
-            fi
-
-            echo "Push raced with another commit (attempt $attempt); retrying from latest master..."
-            sleep 2
-          done
-
-          echo "Could not publish news MP3 after 5 attempts."
-          exit 1
-
-# Rebuild after updating Serbian RTS and N1 news sources.
+      - name: Explain official news source
+        run: echo "News MP3 generation is disabled. Listen to the official Radio Novi Sad bulletin at https://media.rtv.rs/sr_lat/novosti"
