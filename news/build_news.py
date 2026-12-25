@@ -16,7 +16,7 @@ OUT = Path("news/news.mp3")
 MAX_ITEMS = 7
 
 # Microsoft neural Serbian male voice (Latin script).
-VOICE = "sr-Latn-RS-NicholasNeural"
+VOICE = "sr-RS-NicholasNeural"
 SPEAKING_RATE = "-5%"
 PITCH = "-2Hz"
 
