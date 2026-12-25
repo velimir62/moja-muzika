@@ -19,7 +19,7 @@ FEEDS = [
 ]
 OUT = Path("news/news.mp3")
 MAX_ITEMS = 7
-VOICE = "sr-RS-NicholasNeural"
+VOICE = "sr-RS-SophieNeural"
 SPEAKING_RATE = "-5%"
 PITCH = "-2Hz"
 
