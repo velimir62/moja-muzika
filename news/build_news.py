@@ -41,22 +41,22 @@ WEATHER_CODES = {
     85: "snježni pljuskovi", 86: "jaki snježni pljuskovi",
     95: "grmljavina", 96: "grmljavina uz grad", 99: "jaka grmljavina uz grad",
 }
-DAY_NAMES = ["ponedjeljak", "utorak", "srijeda", "četvrtak", "petak", "subota", "nedjelja"]
+DAY_NAMES = ["ponedjeljak", "utorak", "srijedu", "četvrtak", "petak", "subotu", "nedjelju"]
 
 MONTH_NAMES = [
-    "januar", "februar", "mart", "april", "maj", "jun",
-    "jul", "avgust", "septembar", "oktobar", "novembar", "decembar",
+    "januara", "februara", "marta", "aprila", "maja", "juna",
+    "jula", "avgusta", "septembra", "oktobra", "novembra", "decembra",
 ]
 DAY_ORDINALS = {
-    1: "prvi", 2: "drugi", 3: "treći", 4: "četvrti", 5: "peti",
-    6: "šesti", 7: "sedmi", 8: "osmi", 9: "deveti", 10: "deseti",
-    11: "jedanaesti", 12: "dvanaesti", 13: "trinaesti", 14: "četrnaesti",
-    15: "petnaesti", 16: "šesnaesti", 17: "sedamnaesti", 18: "osamnaesti",
-    19: "devetnaesti", 20: "dvadeseti", 21: "dvadeset prvi",
-    22: "dvadeset drugi", 23: "dvadeset treći", 24: "dvadeset četvrti",
-    25: "dvadeset peti", 26: "dvadeset šesti", 27: "dvadeset sedmi",
-    28: "dvadeset osmi", 29: "dvadeset deveti", 30: "trideseti",
-    31: "trideset prvi",
+    1: "prvog", 2: "drugog", 3: "trećeg", 4: "četvrtog", 5: "petog",
+    6: "šestog", 7: "sedmog", 8: "osmog", 9: "devetog", 10: "desetog",
+    11: "jedanaestog", 12: "dvanaestog", 13: "trinaestog", 14: "četrnaestog",
+    15: "petnaestog", 16: "šesnaestog", 17: "sedamnaestog", 18: "osamnaestog",
+    19: "devetnaestog", 20: "dvadesetog", 21: "dvadeset prvog",
+    22: "dvadeset drugog", 23: "dvadeset trećeg", 24: "dvadeset četvrtog",
+    25: "dvadeset petog", 26: "dvadeset šestog", 27: "dvadeset sedmog",
+    28: "dvadeset osmog", 29: "dvadeset devetog", 30: "tridesetog",
+    31: "trideset prvog",
 }
 YEAR_ENDINGS = {
     0: "", 1: "prve", 2: "druge", 3: "treće", 4: "četvrte",
@@ -82,7 +82,7 @@ def bulletin_intro():
     return (
         f"Veljo vijesti za {DAY_NAMES[today.weekday()]}, "
         f"{DAY_ORDINALS[today.day]} {MONTH_NAMES[today.month - 1]} "
-        f"{year_words}."
+        f"{year_words} godine."
     )
 
 
