@@ -11,6 +11,7 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 FEEDS = [
     ("Republike Srpske", "https://www.rtrs.tv/vijesti/rss.php", 4),
@@ -41,6 +42,49 @@ WEATHER_CODES = {
     95: "grmljavina", 96: "grmljavina uz grad", 99: "jaka grmljavina uz grad",
 }
 DAY_NAMES = ["ponedjeljak", "utorak", "srijeda", "četvrtak", "petak", "subota", "nedjelja"]
+
+MONTH_NAMES = [
+    "januar", "februar", "mart", "april", "maj", "jun",
+    "jul", "avgust", "septembar", "oktobar", "novembar", "decembar",
+]
+DAY_ORDINALS = {
+    1: "prvi", 2: "drugi", 3: "treći", 4: "četvrti", 5: "peti",
+    6: "šesti", 7: "sedmi", 8: "osmi", 9: "deveti", 10: "deseti",
+    11: "jedanaesti", 12: "dvanaesti", 13: "trinaesti", 14: "četrnaesti",
+    15: "petnaesti", 16: "šesnaesti", 17: "sedamnaesti", 18: "osamnaesti",
+    19: "devetnaesti", 20: "dvadeseti", 21: "dvadeset prvi",
+    22: "dvadeset drugi", 23: "dvadeset treći", 24: "dvadeset četvrti",
+    25: "dvadeset peti", 26: "dvadeset šesti", 27: "dvadeset sedmi",
+    28: "dvadeset osmi", 29: "dvadeset deveti", 30: "trideseti",
+    31: "trideset prvi",
+}
+YEAR_ENDINGS = {
+    0: "", 1: "prve", 2: "druge", 3: "treće", 4: "četvrte",
+    5: "pete", 6: "šeste", 7: "sedme", 8: "osme", 9: "devete",
+    10: "desete", 11: "jedanaeste", 12: "dvanaeste", 13: "trinaeste",
+    14: "četrnaeste", 15: "petnaeste", 16: "šesnaeste",
+    17: "sedamnaeste", 18: "osamnaeste", 19: "devetnaeste",
+    20: "dvadesete", 21: "dvadeset prve", 22: "dvadeset druge",
+    23: "dvadeset treće", 24: "dvadeset četvrte", 25: "dvadeset pete",
+    26: "dvadeset šeste", 27: "dvadeset sedme", 28: "dvadeset osme",
+    29: "dvadeset devete", 30: "tridesete", 31: "trideset prve",
+}
+
+
+def bulletin_intro():
+    today = dt.datetime.now(ZoneInfo("Europe/Belgrade")).date()
+    year_remainder = today.year - 2000
+    if not 0 <= year_remainder <= 31:
+        raise RuntimeError(f"Godina {today.year} nije podržana za izgovor datuma.")
+    year_words = "dvije hiljade"
+    if year_remainder:
+        year_words += " " + YEAR_ENDINGS[year_remainder]
+    return (
+        f"Veljo vijesti za {DAY_NAMES[today.weekday()]}, "
+        f"{DAY_ORDINALS[today.day]} {MONTH_NAMES[today.month - 1]} "
+        f"{year_words}."
+    )
+
 
 
 def clean(value):
@@ -149,8 +193,10 @@ def main():
     with tempfile.TemporaryDirectory(dir=OUT.parent) as work:
         workdir = Path(work)
         clips = []
-        spoken_items = [title.rstrip(".!? ") + "." for _region, title in unique]
+        spoken_items = [bulletin_intro()]
+        spoken_items.extend(title.rstrip(".!? ") + "." for _region, title in unique)
         spoken_items.append(forecast_text)
+        spoken_items.append("Slušali ste vijesti na Veljo radiju.")
 
         for index, spoken_text in enumerate(spoken_items, start=1):
             clip = workdir / f"part-{index:02d}.mp3"
