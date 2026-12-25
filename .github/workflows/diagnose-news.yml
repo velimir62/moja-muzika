@@ -1,0 +1,36 @@
+name: Diagnose Veljo news speech
+on:
+  push:
+    paths:
+      - "news/diagnose_trigger.txt"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  transcribe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install transcription tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install --disable-pip-version-check openai-whisper
+      - name: Transcribe the actual published MP3
+        run: |
+          set -euo pipefail
+          test -s news/news.mp3
+          echo "=== AUDIO INFO ==="
+          ffprobe -v error -show_entries format=duration -show_entries stream=codec_name,sample_rate,channels -of default=noprint_wrappers=1 news/news.mp3
+          echo "=== FULL TRANSCRIPTION (Serbian forced) ==="
+          whisper news/news.mp3 --model base --language Serbian --task transcribe --fp16 False --output_format txt --output_dir /tmp
+          cat /tmp/news.txt
+          echo "=== FIRST 15 SECONDS ==="
+          ffmpeg -hide_banner -loglevel error -y -i news/news.mp3 -t 15 /tmp/news-start.wav
+          whisper /tmp/news-start.wav --model base --language Serbian --task transcribe --fp16 False --output_format txt --output_dir /tmp
+          cat /tmp/news-start.txt
+          echo "=== LAST 15 SECONDS ==="
+          ffmpeg -hide_banner -loglevel error -y -sseof -15 -i news/news.mp3 /tmp/news-end.wav
+          whisper /tmp/news-end.wav --model base --language Serbian --task transcribe --fp16 False --output_format txt --output_dir /tmp
+          cat /tmp/news-end.txt
