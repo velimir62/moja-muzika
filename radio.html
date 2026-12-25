@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Veljo Radio uživo – Online radio i muzika</title>
-<meta name="description" content="Slušaj Veljo Radio uživo. Zajednički online radio koji emituje domaću muziku non-stop, danju i noću, uz redovne vijesti.">
+<meta name="description" content="Slušaj Veljo Radio uživo. Zajednički online radio koji emituje domaću muziku non-stop, danju i noću, uz link ka zvaničnim vijestima.">
 <meta name="keywords" content="Veljo Radio uživo, Veljo Radio muzika, online radio, domaća muzika, radio uživo">
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="https://velimir62.github.io/moja-muzika/radio.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Veljo Radio">
 <meta property="og:title" content="Veljo Radio uživo – Online radio i muzika">
-<meta property="og:description" content="Uključi Veljo Radio uživo: zajednički online radio koji emituje domaću muziku non-stop, uz redovne vijesti.">
+<meta property="og:description" content="Uključi Veljo Radio uživo: zajednički online radio koji emituje domaću muziku non-stop, uz link ka zvaničnim vijestima.">
 <meta property="og:url" content="https://velimir62.github.io/moja-muzika/radio.html">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="Veljo Radio uživo – Online radio i muzika">
@@ -122,6 +122,8 @@
 
   <div class="card">
     <button id="playBtn">▶ SLUŠAJ RADIO UŽIVO</button>
+    <p style="margin:20px 0 0;color:var(--dim);line-height:1.6">Zvanične dnevne vijesti na srpskom jeziku slušaj na Radio-televiziji Vojvodine:</p>
+    <p style="margin:10px 0 0"><a href="https://media.rtv.rs/sr_lat/novosti" target="_blank" rel="noopener noreferrer" style="color:#b9a8ff;font-weight:700">📰 OTVORI NAJNOVIJE VIJESTI — RADIO NOVI SAD</a></p>
     <div id="nowwrap" hidden>
       <div class="np-label">SADA SVIRA</div>
       <div class="np-title" id="np-title">…</div>
@@ -309,14 +311,11 @@ const BASE  = `https://${OWNER}.github.io/${REPO}/`;
 const EPOCH = Date.UTC(2025, 11, 31, 21, 0, 0);   // 31.12.2025. 21:00 UTC = 22:00 po srednjeevropskom
 const FILES_CACHE_MS = 3600e3;      // spisak fajlova se pamti 1 sat
 const DRIFT_FIX_SEC  = 3;           // dozvoljeno kašnjenje prije ispravke
-const NEWS_URL = `https://raw.githubusercontent.com/${OWNER}/${REPO}/${BRANCH}/news/news.mp3`;
-const NEWS_MINUTE_SERBIA = 30;      // vijesti počinju svakog sata u :30 po vremenu u Srbiji
 
 /* ================= STANJE ================= */
 const audio = document.getElementById("audio");
 let tracks = [], starts = [], cycleMs = 0;
 let currentIdx = -1, pendingSeek = 0, playing = false;
-let newsPlaying = false, lastNewsHour = "", lastNewsAttemptAt = 0;
 let manualMode = false, manualTrack = null;
 
 const $ = id => document.getElementById(id);
@@ -402,7 +401,6 @@ function idxAt(p){
 
 /* ================= REPRODUKCIJA ================= */
 function playAt(){
-  if (newsPlaying) return;
   const p   = posNow();
   const idx = idxAt(p);
   const off = Math.max(0, (p - starts[idx]) / 1000);
@@ -421,7 +419,6 @@ function playAt(){
 }
 
 function paintLive(){
-  if (newsPlaying) return;
   if (manualMode && manualTrack){
     const off = audio.currentTime || 0;
     const dur = isFinite(audio.duration) ? audio.duration : 0;
@@ -472,7 +469,6 @@ $("playSelected").addEventListener("click", async () => {
   const name = pretty(file);
   manualMode = true;
   manualTrack = {file, name};
-  newsPlaying = false;
   currentIdx = -1;
   playing = true;
   audio.pause();
@@ -496,7 +492,6 @@ $("playSelected").addEventListener("click", async () => {
 $("returnLive").addEventListener("click", () => {
   manualMode = false;
   manualTrack = null;
-  newsPlaying = false;
   currentIdx = -1;
   $("returnLive").hidden = true;
   $("status").textContent = "Vraćam sinhronizovani radio uživo…";
@@ -513,59 +508,6 @@ $("playBtn").addEventListener("click", () => {
   playAt();
 });
 
-async function checkHourlyNews(){
-  if (!playing || newsPlaying || manualMode) return;
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/Belgrade",
-    year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", hourCycle: "h23"
-  }).formatToParts(new Date());
-  const clock = Object.fromEntries(parts.map(p => [p.type, p.value]));
-  const minute = Number(clock.minute);
-  const hourKey = `${clock.year}-${clock.month}-${clock.day}-${clock.hour}`;
-  // Vijesti počinju samo u prozoru 30–34. minuta po vremenu u Srbiji.
-  // Ako se radio uključi kasnije, ne prekidaj muziku vijestima.
-  if (minute < NEWS_MINUTE_SERBIA) return;
-  if (minute > NEWS_MINUTE_SERBIA + 4) { lastNewsHour = hourKey; return; }
-  if (lastNewsHour === hourKey) return;
-  if (Date.now() - lastNewsAttemptAt < 30000) return;
-  lastNewsAttemptAt = Date.now();
-
-  const url = NEWS_URL + "?hour=" + encodeURIComponent(hourKey);
-  newsPlaying = true;
-  currentIdx = -1;
-  $("np-title").textContent = "📰 Vijesti — Republika Srpska i Srbija";
-  $("status").textContent = "Učitavam najnovije vijesti…";
-
-  try{
-    await new Promise((resolve, reject) => {
-      let settled = false;
-      const timeout = setTimeout(() => finish(reject, new Error("Vijesti nisu dostupne.")), 15000);
-      const finish = (fn, value) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timeout);
-        audio.removeEventListener("canplay", ready);
-        audio.removeEventListener("error", failed);
-        fn(value);
-      };
-      const ready = () => finish(resolve);
-      const failed = () => finish(reject, new Error("MP3 vijesti još nije objavljen."));
-      audio.addEventListener("canplay", ready, {once:true});
-      audio.addEventListener("error", failed, {once:true});
-      audio.src = url;
-      audio.load();
-    });
-    await audio.play();
-    lastNewsHour = hourKey;
-    $("status").textContent = "📰 Sada su na programu vijesti iz Republike Srpske i Srbije.";
-  }catch(error){
-    newsPlaying = false;
-    $("status").textContent = "Vijesti trenutno nisu dostupne; nastavljam muziku.";
-    playAt();
-  }
-}
-
 audio.addEventListener("ended", () => {
   if (manualMode){
     manualMode = false;
@@ -576,12 +518,7 @@ audio.addEventListener("ended", () => {
     playAt();
     return;
   }
-  if (newsPlaying){
-    newsPlaying = false;
-    currentIdx = -1;
-    $("status").textContent = "Vijesti su završene; nastavljam sinhronizovanu muziku.";
-    playAt();
-  }
+  
 });
 
 audio.addEventListener("error", () => {
@@ -622,7 +559,7 @@ async function init(){
     $("upnext").hidden = false;
     paintUpNext();
     setInterval(() => {          // jednom u sekundu: prati sat, popravlja kašnjenje
-      if (playing && !manualMode){ checkHourlyNews(); if (!newsPlaying) playAt(); }
+      if (playing && !manualMode){ playAt(); }
       paintLive();
     }, 1000);
     setInterval(paintUpNext, 15000);
