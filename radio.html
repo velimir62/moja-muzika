@@ -316,6 +316,9 @@ const DRIFT_FIX_SEC  = 3;           // dozvoljeno kašnjenje prije ispravke
 
 /* ================= STANJE ================= */
 const audio = document.getElementById("audio");
+const newsAudio = new Audio();
+newsAudio.preload = "auto";
+let newsFallbackTimer = null;
 let tracks = [], starts = [], cycleMs = 0;
 let currentIdx = -1, pendingSeek = 0, playing = false;
 let manualMode = false, manualTrack = null;
@@ -423,8 +426,8 @@ function playAt(){
 
 function paintLive(){
   if (newsPlaying){
-    const off = audio.currentTime || 0;
-    const dur = isFinite(audio.duration) ? audio.duration : 0;
+    const off = newsAudio.currentTime || 0;
+    const dur = isFinite(newsAudio.duration) ? newsAudio.duration : 0;
     $("np-title").textContent = "📰 Vijesti — RTS i RTRS";
     $("bar-fill").style.width = dur ? Math.min(100, off / dur * 100) + "%" : "0%";
     $("np-time").textContent = `${fmt(off)} / ${fmt(dur)}`;
@@ -521,13 +524,6 @@ $("playBtn").addEventListener("click", () => {
 });
 
 audio.addEventListener("ended", () => {
-  if (newsPlaying){
-    newsPlaying = false;
-    currentIdx = -1;
-    $("status").textContent = "Vijesti su završene — nastavljam muzički program.";
-    playAt();
-    return;
-  }
   if (manualMode){
     manualMode = false;
     manualTrack = null;
@@ -541,15 +537,28 @@ audio.addEventListener("ended", () => {
 });
 
 audio.addEventListener("error", () => {
-  if (newsPlaying){
-    newsPlaying = false;
-    currentIdx = -1;
-    $("status").textContent = "Vijesti trenutno nisu dostupne — nastavljam muzički program.";
-    if (playing && !manualMode) playAt();
-    return;
-  }
   if (playing) $("status").textContent =
     "Problem sa učitavanjem pjesme — čekam sljedeću u programu…";
+});
+
+function finishNews(message){
+  if (!newsPlaying) return;
+  newsPlaying = false;
+  if (newsFallbackTimer) clearTimeout(newsFallbackTimer);
+  newsFallbackTimer = null;
+  newsAudio.pause();
+  newsAudio.removeAttribute("src");
+  newsAudio.load();
+  currentIdx = -1;
+  $("status").textContent = message;
+  if (playing && !manualMode) playAt();
+}
+
+newsAudio.addEventListener("ended", () => {
+  finishNews("Vijesti su završene — nastavljam muzički program.");
+});
+newsAudio.addEventListener("error", () => {
+  finishNews("Vijesti trenutno nisu dostupne — nastavljam muzički program.");
 });
 
 function checkNewsSchedule(){
@@ -568,16 +577,18 @@ function checkNewsSchedule(){
   newsPlaying = true;
   currentIdx = -1;
   audio.pause();
-  audio.src = NEWS_URL;
-  audio.load();
-  audio.play().then(() => {
+  newsAudio.src = NEWS_URL + "?v=" + Date.now();
+  newsAudio.load();
+  // Zaštita: čak i ako MP3 ostane zaglavljen bez "ended" ili "error",
+  // muzika se automatski vraća najkasnije nakon osam minuta.
+  newsFallbackTimer = setTimeout(() => {
+    finishNews("Prekid vijesti — nastavljam muzički program.");
+  }, 8 * 60 * 1000);
+  newsAudio.play().then(() => {
     $("status").textContent = "Emitujemo vijesti sa RTS-a i RTRS-a.";
     paintLive();
   }).catch(() => {
-    newsPlaying = false;
-    currentIdx = -1;
-    $("status").textContent = "Vijesti nisu mogle početi — nastavljam muzički program.";
-    if (playing && !manualMode) playAt();
+    finishNews("Vijesti nisu mogle početi — nastavljam muzički program.");
   });
 }
 
