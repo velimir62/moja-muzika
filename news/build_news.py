@@ -14,8 +14,8 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 FEEDS = [
-    ("RTS", "https://www.rts.rs/vesti/rss.html", 4),
-    ("RTRS", "https://www.rtrs.tv/vijesti/rss.php", 4),
+    ("Srbije", "https://www.rts.rs/vesti/rss.html", 4),
+    ("Republike Srpske", "https://www.rtrs.tv/vijesti/rss.php", 4),
 ]
 OUT = Path("news/news.mp3")
 MAX_ITEMS = 6
@@ -95,8 +95,18 @@ def read_feed(region, url, limit):
     result = []
     for item in items:
         title = clean(item.findtext("title") or item.findtext("{http://www.w3.org/2005/Atom}title"))
+        summary = clean(
+            item.findtext("description")
+            or item.findtext("summary")
+            or item.findtext("{http://www.w3.org/2005/Atom}summary")
+        )
         if title:
-            result.append((region, title))
+            if summary and summary.casefold() != title.casefold():
+                summary = summary[:420].rsplit(" ", 1)[0]
+                story = f"{title}. {summary}"
+            else:
+                story = title
+            result.append((region, story))
         if len(result) >= limit:
             break
     return result
@@ -193,11 +203,15 @@ def main():
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUT.parent) as work:
         workdir = Path(work)
-        # Start immediately with the first Serbian headline and stop exactly
-        # after the last headline. No spoken station ident or outro.
-        spoken_items = [
-            title.rstrip(".!? ") + "." for _region, title in unique
-        ]
+        # Speak clear Serbian section labels, then each headline and RSS summary.
+        # No foreign intro, station ident, or trailing speech after the final item.
+        spoken_items = []
+        last_region = None
+        for region, story in unique:
+            if region != last_region:
+                spoken_items.append(f"Vijesti iz {region}.")
+                last_region = region
+            spoken_items.append(story.rstrip(".!? ") + ".")
 
         concat_list = workdir / "concat.txt"
         clip_paths = []
