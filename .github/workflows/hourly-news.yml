@@ -81,3 +81,5 @@ jobs:
 
           echo "Could not publish news MP3 after 5 attempts."
           exit 1
+
+# Rebuild after updating Serbian RTS and N1 news sources.
