@@ -195,10 +195,12 @@ def main():
         # Generate the complete Serbian bulletin in ONE TTS request.
         # This avoids stitching separate speech files, which can introduce
         # unwanted fragments at clip boundaries.
-        spoken_items = [
+        spoken_items = [bulletin_intro()]
+        spoken_items.extend(
             title.rstrip(".!? ") + "." for _region, title in unique
-        ]
+        )
         spoken_items.append(forecast_text)
+        spoken_items.append("Slušali ste vijesti na Veljo radiju.")
         full_bulletin = " ".join(spoken_items)
 
         raw_output = workdir / "news-raw.mp3"
