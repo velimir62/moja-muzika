@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Build a short Serbian-language hourly news bulletin as news/news.mp3."""
+"""Build a Serbian-language hourly news bulletin with a natural neural voice."""
+import asyncio
 import html
-import os
 import re
 import tempfile
 import urllib.request
@@ -15,11 +15,18 @@ FEEDS = [
 OUT = Path("news/news.mp3")
 MAX_ITEMS = 7
 
+# Microsoft neural Serbian male voice (Latin script).
+VOICE = "sr-Latn-RS-NicholasNeural"
+SPEAKING_RATE = "-5%"
+PITCH = "-2Hz"
+
+
 def clean(value):
     value = html.unescape(value or "")
     value = re.sub(r"<[^>]+>", " ", value)
     value = re.sub(r"\s+", " ", value)
     return value.strip()
+
 
 def read_feed(region, url, limit):
     request = urllib.request.Request(url, headers={"User-Agent": "VeljoRadioNews/1.0"})
@@ -38,9 +45,20 @@ def read_feed(region, url, limit):
             break
     return result
 
-def main():
-    from gtts import gTTS
 
+async def make_speech(text, destination):
+    import edge_tts
+
+    communicate = edge_tts.Communicate(
+        text=text,
+        voice=VOICE,
+        rate=SPEAKING_RATE,
+        pitch=PITCH,
+    )
+    await communicate.save(str(destination))
+
+
+def main():
     news = []
     errors = []
     for region, url, limit in FEEDS:
@@ -60,30 +78,42 @@ def main():
     unique = unique[:MAX_ITEMS]
 
     if not unique:
-        raise RuntimeError("No fresh headlines could be read; existing news.mp3 is left untouched. " + "; ".join(errors))
+        raise RuntimeError(
+            "No fresh headlines could be read; existing news.mp3 is left untouched. "
+            + "; ".join(errors)
+        )
 
-    lines = ["Veljo Radio. Pregled najnovijih vijesti iz Republike Srpske i Srbije."]
+    # Punctuation and short pauses make the bulletin sound more like a radio
+    # newsreader instead of one continuous, flat sentence.
+    lines = [
+        "Veljo Radio. ... Pregled najnovijih vijesti iz Republike Srpske i Srbije."
+    ]
     for region, title, desc in unique:
-        lines.append(f"Vijesti iz {region}. {title}.")
+        lines.append(f"Vijesti iz {region}. ... {title}.")
         if desc and desc.casefold() not in title.casefold():
-            lines.append(desc)
-    lines.append("To je bio pregled vijesti na Veljo Radiju. Nastavljamo sa muzikom.")
+            lines.append(f"{desc}.")
+    lines.append("To je bio pregled vijesti na Veljo Radiju. ... Nastavljamo sa muzikom.")
 
-    text = " ".join(lines)
+    speech_text = " ".join(lines)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(suffix=".mp3", dir=OUT.parent, delete=False) as tmp:
         temp_path = Path(tmp.name)
     try:
-        gTTS(text=text, lang="sr", slow=False).save(str(temp_path))
+        asyncio.run(make_speech(speech_text, temp_path))
         if not temp_path.exists() or temp_path.stat().st_size < 5000:
-            raise RuntimeError("TTS nije napravio ispravan MP3; stari fajl nije promijenjen.")
+            raise RuntimeError("Neuralni TTS nije napravio ispravan MP3; stari fajl nije promijenjen.")
         temp_path.replace(OUT)
     finally:
         if temp_path.exists():
             temp_path.unlink()
-    print(f"Created {OUT} ({OUT.stat().st_size} bytes) with {len(unique)} headlines.")
+
+    print(
+        f"Created {OUT} ({OUT.stat().st_size} bytes) with "
+        f"{len(unique)} headlines using {VOICE}."
+    )
     for region, title, _ in unique:
         print(f"- [{region}] {title}")
+
 
 if __name__ == "__main__":
     main()
