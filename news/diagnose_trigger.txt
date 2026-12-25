@@ -1,1 +1,1 @@
-Rebuild bulletin: RTS-only Serbian headlines, no intro or outro.
+Verify the latest published RTS-only MP3; confirm it begins and ends with actual headlines, with no station ident.
