@@ -192,25 +192,33 @@ def main():
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUT.parent) as work:
         workdir = Path(work)
-        # Generate the complete Serbian bulletin in ONE TTS request.
-        # This avoids stitching separate speech files, which can introduce
-        # unwanted fragments at clip boundaries.
+        # Synthesize each Serbian sentence in its own request so a faulty
+        # TTS chunk cannot insert a foreign-language fragment mid-bulletin.
         spoken_items = [bulletin_intro()]
         spoken_items.extend(
             title.rstrip(".!? ") + "." for _region, title in unique
         )
         spoken_items.append(forecast_text)
         spoken_items.append("Slušali ste vijesti na Veljo radiju.")
-        full_bulletin = " ".join(spoken_items)
 
-        raw_output = workdir / "news-raw.mp3"
-        asyncio.run(make_speech(full_bulletin, raw_output))
-        if not raw_output.exists() or raw_output.stat().st_size < 8000:
-            raise RuntimeError("TTS nije napravio ispravan MP3; stari fajl ostaje.")
+        concat_list = workdir / "concat.txt"
+        clip_paths = []
+        for index, sentence in enumerate(spoken_items):
+            clip = workdir / f"part-{index:02d}.mp3"
+            asyncio.run(make_speech(sentence, clip))
+            if not clip.exists() or clip.stat().st_size < 1500:
+                raise RuntimeError(
+                    f"TTS nije napravio ispravan dio vijesti broj {index + 1}."
+                )
+            clip_paths.append(clip)
 
+        concat_list.write_text(
+            "".join(f"file '{clip.as_posix()}'\\n" for clip in clip_paths),
+            encoding="utf-8",
+        )
         temp_output = workdir / "news-final.mp3"
         run_ffmpeg([
-            "-i", str(raw_output),
+            "-f", "concat", "-safe", "0", "-i", str(concat_list),
             "-vn", "-codec:a", "libmp3lame", "-b:a", "128k",
             str(temp_output)
         ])
