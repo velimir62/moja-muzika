@@ -62,12 +62,12 @@ jobs:
             mkdir -p news
             cp /tmp/veljo-news.mp3 news/news.mp3
 
-            if git diff --quiet -- news/news.mp3; then
+            git add -f news/news.mp3
+
+            if git diff --cached --quiet -- news/news.mp3; then
               echo "News audio is already current; nothing to publish."
               exit 0
             fi
-
-            git add -f news/news.mp3
             git commit -m "Update hourly news bulletin"
 
             if git push origin HEAD:master; then
