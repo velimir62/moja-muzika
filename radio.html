@@ -522,7 +522,7 @@ audio.addEventListener("ended", () => {
 });
 
 audio.addEventListener("error", () => {
-  if (playing && !newsPlaying) $("status").textContent =
+  if (playing) $("status").textContent =
     "Problem sa učitavanjem pjesme — čekam sljedeću u programu…";
 });
 
