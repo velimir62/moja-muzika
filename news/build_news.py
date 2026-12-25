@@ -192,38 +192,23 @@ def main():
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUT.parent) as work:
         workdir = Path(work)
-        clips = []
-        # Keep the bulletin free of the faulty spoken intro/outro clips.
-        # Start directly with the Serbian headlines and finish with the forecast.
-        spoken_items = []
-        spoken_items.extend(title.rstrip(".!? ") + "." for _region, title in unique)
+        # Generate the complete Serbian bulletin in ONE TTS request.
+        # This avoids stitching separate speech files, which can introduce
+        # unwanted fragments at clip boundaries.
+        spoken_items = [
+            title.rstrip(".!? ") + "." for _region, title in unique
+        ]
         spoken_items.append(forecast_text)
+        full_bulletin = " ".join(spoken_items)
 
-        for index, spoken_text in enumerate(spoken_items, start=1):
-            clip = workdir / f"part-{index:02d}.mp3"
-            asyncio.run(make_speech(spoken_text, clip))
-            if not clip.exists() or clip.stat().st_size < 2000:
-                raise RuntimeError(
-                    f"TTS nije napravio ispravan dio biltena {index}; stari MP3 ostaje."
-                )
-            clips.append(clip)
-
-        silence = workdir / "silence.mp3"
-        run_ffmpeg([
-            "-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono",
-            "-t", "0.9", "-codec:a", "libmp3lame", "-q:a", "9", str(silence)
-        ])
-
-        concat_list = workdir / "concat.txt"
-        entries = []
-        for clip in clips:
-            entries.append(f"file '{clip.as_posix()}'")
-            entries.append(f"file '{silence.as_posix()}'")
-        concat_list.write_text("\n".join(entries) + "\n", encoding="utf-8")
+        raw_output = workdir / "news-raw.mp3"
+        asyncio.run(make_speech(full_bulletin, raw_output))
+        if not raw_output.exists() or raw_output.stat().st_size < 8000:
+            raise RuntimeError("TTS nije napravio ispravan MP3; stari fajl ostaje.")
 
         temp_output = workdir / "news-final.mp3"
         run_ffmpeg([
-            "-f", "concat", "-safe", "0", "-i", str(concat_list),
+            "-i", str(raw_output),
             "-vn", "-codec:a", "libmp3lame", "-b:a", "128k",
             str(temp_output)
         ])
