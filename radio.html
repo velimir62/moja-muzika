@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Veljo Radio uživo – Online radio i muzika</title>
-<meta name="description" content="Slušaj Veljo Radio uživo. Zajednički online radio koji emituje domaću muziku non-stop, danju i noću, uz kratke vijesti na srpskom jeziku svakog sata.">
+<meta name="description" content="Slušaj Veljo Radio uživo. Zajednički online radio koji emituje domaću muziku non-stop, danju i noću, uz kratke vijesti na srpskom jeziku svakih pola sata.">
 <meta name="keywords" content="Veljo Radio uživo, Veljo Radio muzika, online radio, domaća muzika, radio uživo">
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="https://velimir62.github.io/moja-muzika/radio.html">
@@ -122,7 +122,7 @@
 
   <div class="card">
     <button id="playBtn">▶ SLUŠAJ RADIO UŽIVO</button>
-    <p style="margin:20px 0 0;color:var(--dim);line-height:1.6">📰 Vijesti na srpskom jeziku — svakog sata u 09:30, 10:30, 11:30 i tako redom, po vremenu u Srbiji.</p>
+    <p style="margin:20px 0 0;color:var(--dim);line-height:1.6">📰 Vijesti na srpskom jeziku — svakih pola sata, u :00 i :30, po vremenu u Srbiji.</p>
     <div id="nowwrap" hidden>
       <div class="np-label">SADA SVIRA</div>
       <div class="np-title" id="np-title">…</div>
@@ -143,7 +143,7 @@
 
 <section class="seo-catalog" aria-labelledby="catalog-title">
   <h2 id="catalog-title">Veljo Radio — online radio stanica i lista pjesama</h2>
-  <p><strong>Veljo Radio</strong> je online radio stanica sa domaćom muzikom uživo, pjesmama autora Velje i neprekidnim muzičkim programom. Na ovoj stranici možeš slušati radio uživo i pregledati pjesme koje se emituju. Program uključuje vijesti na srpskom jeziku svakog sata i kratke reklamne poruke.</p>
+  <p><strong>Veljo Radio</strong> je online radio stanica sa domaćom muzikom uživo, pjesmama autora Velje i neprekidnim muzičkim programom. Na ovoj stranici možeš slušati radio uživo i pregledati pjesme koje se emituju. Program uključuje vijesti na srpskom jeziku svakih pola sata i kratke reklamne poruke.</p>
   <h2>Lista pjesama na Veljo Radiju</h2>
   <ul>
     <li>001 Svake noci kada legnem (1)</li>
@@ -515,6 +515,7 @@ $("returnLive").addEventListener("click", () => {
 /* ================= TOK ================= */
 $("playBtn").addEventListener("click", () => {
   if (!tracks.length) return;
+  lastNewsKey = newsSlotKeyNow(); // ne puštaj vijesti odmah pri uključivanju radija
   playing = true;
   checkNewsSchedule();
   $("playBtn").hidden = true;
@@ -561,6 +562,16 @@ newsAudio.addEventListener("error", () => {
   finishNews("Vijesti trenutno nisu dostupne — nastavljam muzički program.");
 });
 
+function newsSlotKeyNow(){
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Belgrade", year: "numeric", month: "2-digit",
+    day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  }).formatToParts(new Date());
+  const v = Object.fromEntries(parts.map(p => [p.type, p.value]));
+  const slotMinute = Number(v.minute) < 30 ? "00" : "30";
+  return `${v.year}-${v.month}-${v.day}-${v.hour}-${slotMinute}`;
+}
+
 function checkNewsSchedule(){
   if (!playing || manualMode || newsPlaying) return;
   const parts = new Intl.DateTimeFormat("en-GB", {
@@ -570,8 +581,8 @@ function checkNewsSchedule(){
     hourCycle: "h23"
   }).formatToParts(new Date());
   const value = Object.fromEntries(parts.map(p => [p.type, p.value]));
-  if (value.minute !== "30") return;
-  const key = `${value.year}-${value.month}-${value.day}-${value.hour}`;
+  if (value.minute !== "00" && value.minute !== "30") return;
+  const key = `${value.year}-${value.month}-${value.day}-${value.hour}-${value.minute}`;
   if (lastNewsKey === key) return;
   lastNewsKey = key;
   newsPlaying = true;
