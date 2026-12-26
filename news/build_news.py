@@ -73,7 +73,7 @@ YEAR_ENDINGS = {
 
 def bulletin_intro():
     # Short, simple Serbian opening; no date or numbers for the voice to misread.
-    return "Veljo radio. Vijesti."
+    return "Slušate vijesti na Veljo radiju."
 
 
 
@@ -205,7 +205,7 @@ def main():
         workdir = Path(work)
         # Jedan TTS snimak izbjegava prekide i nerazumljive spojeve između
         # zasebnih MP3 isječaka. Dodaj jasan uvod i završetak.
-        spoken_items = ["Slušate vijesti na Veljo radiju."]
+        spoken_items = [bulletin_intro()]
         last_region = None
         for region, story in unique:
             if region != last_region:
@@ -223,7 +223,7 @@ def main():
         # Kratka tišina prije prve riječi i poslije zadnje; ujednačena glasnoća.
         run_ffmpeg([
             "-i", str(raw_output),
-            "-af", "adelay=500|500,loudnorm=I=-16:TP=-1.5:LRA=11,apad=pad_dur=0.5",
+            "-af", "adelay=1500|1500,loudnorm=I=-16:TP=-1.5:LRA=11,apad=pad_dur=2",
             "-vn", "-codec:a", "libmp3lame", "-b:a", "128k",
             str(temp_output)
         ])
