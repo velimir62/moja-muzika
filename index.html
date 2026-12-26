@@ -77,7 +77,7 @@ input {
 }
 </style>
 
-<meta name="description" content="Veljo Radio — slušaj i biraj pjesme sa kompletne liste. Vijesti svakog punog sata i reklama poslije svake dvije pjesme.">
+<meta name="description" content="Veljo Radio — slušaj i biraj pjesme sa kompletne liste. Reklama poslije svake dvije pjesme.">
 <meta name="keywords" content="Veljo Radio, arhiva pjesama, Veljo muzika, domaća muzika, pjesme">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <link rel="canonical" href="https://velimir62.github.io/moja-muzika/">
@@ -142,12 +142,6 @@ const REPO = "moja-muzika";
 const BRANCH = "40ef727e4eb93f9ce26521807134fc29c254c536";
 
 const audio = document.getElementById("audio");
-const newsAudio = new Audio();
-newsAudio.preload = "none";
-const NEWS_URL = "https://raw.githubusercontent.com/velimir62/moja-muzika/master/news/news.mp3";
-let newsPlaying = false;
-let lastNewsKey = "";
-let newsFallbackTimer = null;
 const status = document.getElementById("status");
 const nowPlaying = document.getElementById("nowPlaying");
 const trackList = document.getElementById("trackList");
@@ -271,53 +265,41 @@ async function loadTracks() {
   say("Učitavam redoslijed 001–121 i tražim sačuvane snimke...");
 
   try {
-    let currentData;
-    let archiveData;
+    const headers = { Accept: "application/vnd.github+json" };
+    // Git Trees API traži SHA stabala, a ne SHA commita.
+    // Prvo učitajmo commit-e, pa iz njih stvarne tree SHA vrijednosti.
+    const currentCommitResponse = await fetch(
+      `https://api.github.com/repos/${OWNER}/${REPO}/commits/master`,
+      { headers, cache: "no-store" }
+    );
+    const archiveCommitResponse = await fetch(
+      "https://api.github.com/repos/" + OWNER + "/" + REPO +
+        "/commits/40ef727e4eb93f9ce26521807134fc29c254c536",
+      { headers, cache: "no-store" }
+    );
 
-    try {
-      const headers = { Accept: "application/vnd.github+json" };
-      const currentCommitResponse = await fetch(
-        `https://api.github.com/repos/${OWNER}/${REPO}/commits/master`,
-        { headers, cache: "no-store" }
-      );
-      const archiveCommitResponse = await fetch(
-        "https://api.github.com/repos/" + OWNER + "/" + REPO +
-          "/commits/40ef727e4eb93f9ce26521807134fc29c254c536",
-        { headers, cache: "no-store" }
-      );
-
-      if (!currentCommitResponse.ok || !archiveCommitResponse.ok) {
-        throw new Error("GitHub commit odgovor: " +
-          (!currentCommitResponse.ok ? currentCommitResponse.status : archiveCommitResponse.status));
-      }
-
-      const [currentCommit, archiveCommit] = await Promise.all([
-        currentCommitResponse.json(), archiveCommitResponse.json()
-      ]);
-      const [currentResponse, archiveResponse] = await Promise.all([
-        fetch(`https://api.github.com/repos/${OWNER}/${REPO}/git/trees/${currentCommit.commit.tree.sha}?recursive=1`,
-          { headers, cache: "no-store" }),
-        fetch(`https://api.github.com/repos/${OWNER}/${REPO}/git/trees/${archiveCommit.commit.tree.sha}?recursive=1`,
-          { headers, cache: "no-store" })
-      ]);
-
-      if (!currentResponse.ok || !archiveResponse.ok) {
-        throw new Error("GitHub lista datoteka: " +
-          (!currentResponse.ok ? currentResponse.status : archiveResponse.status));
-      }
-
-      currentData = await currentResponse.json();
-      archiveData = await archiveResponse.json();
-    } catch (apiError) {
-      console.warn("GitHub API nije dostupan; koristim rezervni popis pjesama.", apiError);
-      const manifestResponse = await fetch("./tracks.json?v=20261226", { cache: "no-store" });
-      if (!manifestResponse.ok) {
-        throw new Error("Ne mogu učitati ni GitHub listu ni rezervni popis pjesama.");
-      }
-      const manifest = await manifestResponse.json();
-      currentData = { tree: manifest.current.map(file => ({ ...file, type: "blob" })) };
-      archiveData = { tree: manifest.archive.map(file => ({ ...file, type: "blob" })) };
+    if (!currentCommitResponse.ok || !archiveCommitResponse.ok) {
+      throw new Error("GitHub commit odgovor: " +
+        (!currentCommitResponse.ok ? currentCommitResponse.status : archiveCommitResponse.status));
     }
+
+    const [currentCommit, archiveCommit] = await Promise.all([
+      currentCommitResponse.json(), archiveCommitResponse.json()
+    ]);
+    const [currentResponse, archiveResponse] = await Promise.all([
+      fetch(`https://api.github.com/repos/${OWNER}/${REPO}/git/trees/${currentCommit.commit.tree.sha}?recursive=1`,
+        { headers, cache: "no-store" }),
+      fetch(`https://api.github.com/repos/${OWNER}/${REPO}/git/trees/${archiveCommit.commit.tree.sha}?recursive=1`,
+        { headers, cache: "no-store" })
+    ]);
+
+    if (!currentResponse.ok || !archiveResponse.ok) {
+      throw new Error("GitHub lista datoteka: " +
+        (!currentResponse.ok ? currentResponse.status : archiveResponse.status));
+    }
+
+    const currentData = await currentResponse.json();
+    const archiveData = await archiveResponse.json();
     if (!Array.isArray(currentData.tree) || !Array.isArray(archiveData.tree)) {
       throw new Error("GitHub nije vratio listu datoteka.");
     }
@@ -396,7 +378,6 @@ async function loadTracks() {
     tracks = currentFiles.filter(file => {
       const name = file.path.split("/").pop();
       return name.toLocaleLowerCase() !== "m.mp3" &&
-        file.path !== "news/news.mp3" &&
         name !== "019 Ту је сада једна екипа.mp3" &&
         name !== "023 Milenko i Rada.mp3" &&
         name !== "112 Ту је сада једна екипа,.mp3" &&
@@ -443,8 +424,7 @@ async function loadTracks() {
     const playable = tracks.filter(track => track.available).length;
     say("Dostupno pjesama: " + playable + " od " + tracks.length +
       (adUrl ? ". Reklama m.mp3 nakon svake 2 završene pjesme." :
-      ". Upozorenje: m.mp3 reklama nije pronađena ili je prazna.") +
-      " Vijesti svakog punog sata.";
+      ". Upozorenje: m.mp3 reklama nije pronađena ili je prazna.");
     nowPlaying.textContent = "Izaberi pjesmu sa liste.";
   } catch (error) {
     console.error(error);
@@ -491,7 +471,6 @@ async function loadAndPlayUrl(url, track) {
 async function playTrack(index) {
   if (busy || !tracks.length) return;
 
-  stopNews();
   isPlayingAd = false;
   busy = true;
   currentIndex = (index + tracks.length) % tracks.length;
@@ -649,14 +628,6 @@ playButton.addEventListener("click", async () => {
     return;
   }
 
-  if (newsPlaying) {
-    stopNews();
-    if (currentIndex >= 0 && audio.src) {
-      try { await audio.play(); } catch (error) { say("Reprodukcija nije uspjela: " + error.message); }
-      return;
-    }
-  }
-
   if (audio.paused) {
     if (currentIndex < 0 || !audio.src) {
       playTrack(0);
@@ -747,78 +718,6 @@ audio.addEventListener("error", () => {
   }
 });
 
-
-function belgradeHourKey() {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/Belgrade",
-    year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", hourCycle: "h23"
-  }).formatToParts(new Date());
-  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
-  return values.year + "-" + values.month + "-" + values.day + "-" + values.hour;
-}
-
-function stopNews() {
-  if (!newsPlaying) return;
-  newsPlaying = false;
-  if (newsFallbackTimer) clearTimeout(newsFallbackTimer);
-  newsFallbackTimer = null;
-  newsAudio.pause();
-  newsAudio.removeAttribute("src");
-  newsAudio.load();
-}
-
-function finishNews(message) {
-  if (!newsPlaying) return;
-  stopNews();
-  say(message);
-  if (currentIndex >= 0 && !isPlayingAd) {
-    audio.play().catch(() => say("Vijesti su završene. Pritisni Pusti za nastavak muzike."));
-  }
-}
-
-newsAudio.addEventListener("ended", () => {
-  finishNews("Vijesti su završene — nastavljam muziku.");
-});
-newsAudio.addEventListener("error", () => {
-  finishNews("Vijesti trenutno nisu dostupne — nastavljam muziku.");
-});
-
-function checkNewsSchedule() {
-  if (newsPlaying || audio.paused || isPlayingAd || busy) return;
-
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/Belgrade",
-    year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", hourCycle: "h23"
-  }).formatToParts(new Date());
-  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
-  if (values.minute !== "00") return;
-
-  const key = values.year + "-" + values.month + "-" + values.day + "-" + values.hour;
-  if (lastNewsKey === key) return;
-  lastNewsKey = key;
-
-  newsPlaying = true;
-  audio.pause();
-  nowPlaying.textContent = "📰 Vijesti iz Srbije i Republike Srpske";
-  say("Emitujemo najnovije vijesti...");
-  newsAudio.src = NEWS_URL + "?v=" + Date.now();
-  newsAudio.load();
-  newsFallbackTimer = setTimeout(() => {
-    finishNews("Vijesti su predugo trajale — nastavljam muziku.");
-  }, 8 * 60 * 1000);
-
-  newsAudio.play().then(() => {
-    say("📰 Slušaš vijesti iz Srbije i Republike Srpske.");
-  }).catch(() => {
-    finishNews("Vijesti nisu mogle početi — nastavljam muziku.");
-  });
-}
-
-// Ne pušta vijesti odmah pri otvaranju stranice; prvi termin je naredni puni sat.
-lastNewsKey = belgradeHourKey();
-setInterval(checkNewsSchedule, 1000);
 
 loadTracks();
 </script>
