@@ -63,7 +63,7 @@ def main():
         raise RuntimeError("Nijedan izvor vijesti nije dostupan: " + "; ".join(errors))
 
     lines = [
-        "Veljo Radio. Slijede najnovije vijesti iz Republike Srpske i Srbije.",
+        "Slušate vijesti na Veljo radiju.",
         " ",
     ]
     for label, stories in sections:
@@ -75,7 +75,7 @@ def main():
         lines.append(" ")
     if errors:
         lines.append("Napomena: jedan izvor vijesti trenutno nije dostupan.")
-    lines.append("To su bile vijesti na Veljo Radiju. Nastavljamo sa muzikom.")
+    lines.append("To su bile vijesti na Veljo radiju.")
     text = " ".join(lines)
     subprocess.run(
         ["edge-tts", "--voice", VOICE, "--text", text, "--write-media", str(OUT)],
