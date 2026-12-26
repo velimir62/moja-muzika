@@ -1,12 +1,19 @@
 #!/usr/bin/env python3
-"""Build a short Serbian bulletin from RTS and N1 headlines."""
+"""Build a short Serbian bulletin from RTS and RTRS headlines.
+
+Each sentence is synthesized separately (and retried if the clip is bad),
+then the parts are joined with a short pause. This avoids the broken audio
+that edge-tts produced when the whole bulletin went into a single request.
+"""
 import asyncio
 import datetime as dt
 import html
 import json
+import os
 import re
 import subprocess
 import tempfile
+import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -19,9 +26,13 @@ FEEDS = [
 ]
 OUT = Path("news/news.mp3")
 MAX_ITEMS = 6
-VOICE = "sr-RS-SophieNeural"
+VOICE = os.environ.get("NEWS_VOICE", "sr-RS-SophieNeural")
 SPEAKING_RATE = "-5%"
 PITCH = "-2Hz"
+
+INTRO_TEXT = "Slušate vijesti na Veljo radiju."
+OUTRO_TEXT = "To su bile vijesti na Veljo radiju."
+PAUSE_SECONDS = 0.45
 
 WEATHER_PLACES = [
     ("Beogradu", 44.7866, 20.4489),
@@ -73,8 +84,7 @@ YEAR_ENDINGS = {
 
 def bulletin_intro():
     # Short, simple Serbian opening; no date or numbers for the voice to misread.
-    return "Slušate vijesti na Veljo radiju."
-
+    return INTRO_TEXT
 
 
 def clean(value):
@@ -134,7 +144,6 @@ def weather_forecast():
             except Exception as exc:
                 last_error = exc
                 if attempt < 2:
-                    import time
                     time.sleep(3 * (attempt + 1))
         if data is None:
             print(f"Weather unavailable for {place}: {last_error}")
@@ -176,6 +185,36 @@ def run_ffmpeg(args):
     subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *args], check=True)
 
 
+def duration_of(path):
+    result = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+         "-of", "csv=p=0", str(path)],
+        capture_output=True, text=True, check=True,
+    )
+    return float(result.stdout.strip())
+
+
+def synthesize_item(text, workdir, index):
+    """Synthesize one sentence; retry if the clip is empty or suspiciously short."""
+    mp3 = workdir / f"part-{index:03d}.mp3"
+    wav = workdir / f"part-{index:03d}.wav"
+    # Rough lower bound for spoken Serbian: ~0.012 s per character, at least 0.5 s.
+    minimum = max(0.5, 0.012 * len(text))
+    for attempt in range(1, 4):
+        try:
+            mp3.unlink(missing_ok=True)
+            asyncio.run(make_speech(text, mp3))
+            if mp3.exists() and mp3.stat().st_size > 1200 and duration_of(mp3) >= minimum:
+                run_ffmpeg(["-i", str(mp3), "-ar", "48000", "-ac", "1",
+                            "-c:a", "pcm_s16le", str(wav)])
+                return wav
+            print(f"Pokušaj {attempt}: snimak za dio {index} je prekratak ili prazan.")
+        except Exception as exc:
+            print(f"Pokušaj {attempt} nije uspio za dio {index}: {exc}")
+        time.sleep(2 * attempt)
+    raise RuntimeError(f"TTS nije napravio ispravan snimak za dio {index}: {text[:70]}")
+
+
 def main():
     news = []
     errors = []
@@ -203,8 +242,9 @@ def main():
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUT.parent) as work:
         workdir = Path(work)
-        # Jedan TTS snimak izbjegava prekide i nerazumljive spojeve između
-        # zasebnih MP3 isječaka. Dodaj jasan uvod i završetak.
+
+        # Jedna recenica = jedan TTS poziv. Kratki pozivi ne pucaju na spojevima
+        # i svaki dio se moze provjeriti i ponoviti prije spajanja.
         spoken_items = [bulletin_intro()]
         last_region = None
         for region, story in unique:
@@ -212,23 +252,39 @@ def main():
                 spoken_items.append(f"Vijesti iz {region}.")
                 last_region = region
             spoken_items.append(story.rstrip(".!? ") + ".")
-        spoken_items.append("To su bile vijesti na Veljo radiju.")
+        spoken_items.append(OUTRO_TEXT)
 
-        full_text = " ".join(spoken_items)
-        raw_output = workdir / "news-raw.mp3"
         temp_output = workdir / "news-final.mp3"
-        asyncio.run(make_speech(full_text, raw_output))
-        if not raw_output.exists() or raw_output.stat().st_size < 8000:
-            raise RuntimeError("TTS nije napravio ispravan snimak vijesti.")
-        # Kratka tišina prije prve riječi i poslije zadnje; ujednačena glasnoća.
+        silence = workdir / "pauza.wav"
+        run_ffmpeg(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono",
+                    "-t", str(PAUSE_SECONDS), "-c:a", "pcm_s16le", str(silence)])
+
+        parts = []
+        for index, item in enumerate(spoken_items):
+            parts.append(synthesize_item(item, workdir, index))
+            print(f"OK dio {index}: {item[:60]}")
+
+        concat_list = workdir / "lista.txt"
+        lines = []
+        for wav in parts:
+            lines.append(f"file '{wav.name}'")
+            lines.append(f"file '{silence.name}'")
+        concat_list.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
         run_ffmpeg([
-            "-i", str(raw_output),
-            "-af", "adelay=1500|1500,loudnorm=I=-16:TP=-1.5:LRA=11,apad=pad_dur=2",
-            "-vn", "-codec:a", "libmp3lame", "-b:a", "128k",
-            str(temp_output)
+            "-f", "concat", "-safe", "0", "-i", str(concat_list),
+            "-af", "loudnorm=I=-16:TP=-1.5:LRA=11,"
+                   "afade=t=in:d=0.25,areverse,afade=t=out:d=0.4,areverse",
+            "-ar", "48000", "-ac", "1", "-vn",
+            "-codec:a", "libmp3lame", "-b:a", "128k",
+            str(temp_output),
         ])
+
         if not temp_output.exists() or temp_output.stat().st_size < 8000:
             raise RuntimeError("Završni MP3 nije ispravan; stari fajl ostaje.")
+        if duration_of(temp_output) < 15:
+            raise RuntimeError("Završni MP3 je sumnjivo kratak; stari fajl ostaje.")
+
         temp_copy = OUT.with_suffix(".new.mp3")
         temp_copy.write_bytes(temp_output.read_bytes())
         temp_copy.replace(OUT)
@@ -236,7 +292,6 @@ def main():
     print(f"Created {OUT} ({OUT.stat().st_size} bytes): {len(unique)} Serbian headlines from RTS and RTRS.")
     for region, title in unique:
         print(f"- [{region}] {title}")
-
 
 
 if __name__ == "__main__":
