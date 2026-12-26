@@ -77,7 +77,7 @@ input {
 }
 </style>
 
-<meta name="description" content="Veljo Radio — slušaj i biraj pjesme sa kompletne liste. Vijesti svakih pola sata i reklama poslije svake dvije pjesme.">
+<meta name="description" content="Veljo Radio — slušaj i biraj pjesme sa kompletne liste. Reklama poslije svake dvije pjesme.">
 <meta name="keywords" content="Veljo Radio, arhiva pjesama, Veljo muzika, domaća muzika, pjesme">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <link rel="canonical" href="https://velimir62.github.io/moja-muzika/">
@@ -142,12 +142,6 @@ const REPO = "moja-muzika";
 const BRANCH = "40ef727e4eb93f9ce26521807134fc29c254c536";
 
 const audio = document.getElementById("audio");
-const newsAudio = new Audio();
-newsAudio.preload = "auto";
-const NEWS_URL = "https://raw.githubusercontent.com/velimir62/moja-muzika/master/news/news.mp3";
-let newsPlaying = false;
-let lastNewsKey = "";
-let newsFallbackTimer = null;
 const status = document.getElementById("status");
 const nowPlaying = document.getElementById("nowPlaying");
 const trackList = document.getElementById("trackList");
@@ -430,8 +424,7 @@ async function loadTracks() {
     const playable = tracks.filter(track => track.available).length;
     say("Dostupno pjesama: " + playable + " od " + tracks.length +
       (adUrl ? ". Reklama m.mp3 nakon svake 2 završene pjesme." :
-      ". Upozorenje: m.mp3 reklama nije pronađena ili je prazna.") +
-      " Vijesti svakih 30 minuta.");
+      ". Upozorenje: m.mp3 reklama nije pronađena ili je prazna.");
     nowPlaying.textContent = "Izaberi pjesmu sa liste.";
   } catch (error) {
     console.error(error);
@@ -478,14 +471,6 @@ async function loadAndPlayUrl(url, track) {
 async function playTrack(index) {
   if (busy || !tracks.length) return;
 
-  if (newsPlaying) {
-    newsPlaying = false;
-    newsAudio.pause();
-    newsAudio.removeAttribute("src");
-    newsAudio.load();
-    if (newsFallbackTimer) clearTimeout(newsFallbackTimer);
-    newsFallbackTimer = null;
-  }
   isPlayingAd = false;
   busy = true;
   currentIndex = (index + tracks.length) % tracks.length;
@@ -734,67 +719,6 @@ audio.addEventListener("error", () => {
 });
 
 
-function newsSlotKeyNow() {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/Belgrade", year: "numeric", month: "2-digit",
-    day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
-  }).formatToParts(new Date());
-  const v = Object.fromEntries(parts.map(p => [p.type, p.value]));
-  return `${v.year}-${v.month}-${v.day}-${v.hour}-${Number(v.minute) < 30 ? "00" : "30"}`;
-}
-
-function finishNews(message) {
-  if (!newsPlaying) return;
-  newsPlaying = false;
-  if (newsFallbackTimer) clearTimeout(newsFallbackTimer);
-  newsFallbackTimer = null;
-  newsAudio.pause();
-  newsAudio.removeAttribute("src");
-  newsAudio.load();
-  say(message);
-  if (!audio.paused) return;
-  if (currentIndex >= 0 && !isPlayingAd) {
-    audio.play().catch(error => say("Vijesti su završene. Pritisni Pusti za nastavak muzike."));
-  }
-}
-
-newsAudio.addEventListener("ended", () => {
-  finishNews("Vijesti su završene — nastavljam muziku.");
-});
-newsAudio.addEventListener("error", () => {
-  finishNews("Vijesti trenutno nisu dostupne — nastavljam muziku.");
-});
-
-function checkNewsSchedule() {
-  if (newsPlaying || audio.paused || isPlayingAd) return;
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/Belgrade", hour: "2-digit", minute: "2-digit",
-    year: "numeric", month: "2-digit", day: "2-digit", hourCycle: "h23"
-  }).formatToParts(new Date());
-  const v = Object.fromEntries(parts.map(p => [p.type, p.value]));
-  if (v.minute !== "00" && v.minute !== "30") return;
-  const key = `${v.year}-${v.month}-${v.day}-${v.hour}-${v.minute}`;
-  if (lastNewsKey === key) return;
-  lastNewsKey = key;
-  newsPlaying = true;
-  const resumeTime = audio.currentTime;
-  audio.pause();
-  nowPlaying.textContent = "📰 Vijesti iz Srbije i Republike Srpske";
-  say("Emitujemo najnovije vijesti...");
-  newsAudio.src = NEWS_URL + "?v=" + Date.now();
-  newsAudio.load();
-  newsFallbackTimer = setTimeout(() => {
-    finishNews("Vijesti su predugo trajale — nastavljam muziku.");
-  }, 8 * 60 * 1000);
-  newsAudio.play().then(() => {
-    say("📰 Slušaš vijesti iz Srbije i Republike Srpske.");
-  }).catch(() => {
-    finishNews("Vijesti nisu mogle početi — nastavljam muziku.");
-  });
-}
-
-lastNewsKey = newsSlotKeyNow();
-setInterval(checkNewsSchedule, 1000);
 loadTracks();
 </script>
 </body>
