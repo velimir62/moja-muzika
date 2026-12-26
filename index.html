@@ -430,7 +430,8 @@ async function loadTracks() {
     const playable = tracks.filter(track => track.available).length;
     say("Dostupno pjesama: " + playable + " od " + tracks.length +
       (adUrl ? ". Reklama m.mp3 nakon svake 2 završene pjesme." :
-      ". Upozorenje: m.mp3 reklama nije pronađena ili je prazna."));
+      ". Upozorenje: m.mp3 reklama nije pronađena ili je prazna.") +
+      " Vijesti svakih 30 minuta.");
     nowPlaying.textContent = "Izaberi pjesmu sa liste.";
   } catch (error) {
     console.error(error);
