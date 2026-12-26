@@ -203,32 +203,27 @@ def main():
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUT.parent) as work:
         workdir = Path(work)
-        # Speak clear Serbian section labels, then each headline and RSS summary.
-        # No foreign intro, station ident, or trailing speech after the final item.
-        spoken_items = []
+        # Jedan TTS snimak izbjegava prekide i nerazumljive spojeve između
+        # zasebnih MP3 isječaka. Dodaj jasan uvod i završetak.
+        spoken_items = ["Slušate vijesti na Veljo radiju."]
         last_region = None
         for region, story in unique:
             if region != last_region:
                 spoken_items.append(f"Vijesti iz {region}.")
                 last_region = region
             spoken_items.append(story.rstrip(".!? ") + ".")
+        spoken_items.append("To su bile vijesti na Veljo radiju.")
 
-        concat_list = workdir / "concat.txt"
-        clip_paths = []
-        for index, sentence in enumerate(spoken_items):
-            clip = workdir / f"part-{index:02d}.mp3"
-            asyncio.run(make_speech(sentence, clip))
-            if not clip.exists() or clip.stat().st_size < 1500:
-                raise RuntimeError(
-                    f"TTS nije napravio ispravan dio vijesti broj {index + 1}."
-                )
-            clip_paths.append(clip)
-
-        concat_lines = [f"file '{clip.as_posix()}'" for clip in clip_paths]
-        concat_list.write_text(chr(10).join(concat_lines) + chr(10), encoding="utf-8")
+        full_text = " ".join(spoken_items)
+        raw_output = workdir / "news-raw.mp3"
         temp_output = workdir / "news-final.mp3"
+        asyncio.run(make_speech(full_text, raw_output))
+        if not raw_output.exists() or raw_output.stat().st_size < 8000:
+            raise RuntimeError("TTS nije napravio ispravan snimak vijesti.")
+        # Kratka tišina prije prve riječi i poslije zadnje; ujednačena glasnoća.
         run_ffmpeg([
-            "-f", "concat", "-safe", "0", "-i", str(concat_list),
+            "-i", str(raw_output),
+            "-af", "adelay=500|500,loudnorm=I=-16:TP=-1.5:LRA=11,apad=pad_dur=0.5",
             "-vn", "-codec:a", "libmp3lame", "-b:a", "128k",
             str(temp_output)
         ])
