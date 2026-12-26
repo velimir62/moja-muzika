@@ -5,9 +5,8 @@
 <meta name="msvalidate.01" content="0F3EA807408C13713C21535AC8D3D91C" />
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Veljo Radio – Arhiva pjesama</title>
+<title>🎵 Veljo Radio — Tvoja muzika</title>
 <meta name="robots" content="index, follow">
-<script>if (new URLSearchParams(window.location.search).get("view") !== "archive") { window.location.replace("radio.html"); }</script>
 <style>
 * { box-sizing: border-box; }
 body {
@@ -78,24 +77,24 @@ input {
 }
 </style>
 
-<meta name="description" content="Arhiva pjesama Veljo Radio. Pregledaj i slušaj domaću muziku, pronađi pjesme i uključi zajednički radio uživo.">
+<meta name="description" content="Veljo Radio — slušaj i biraj pjesme sa kompletne liste. Vijesti svakih pola sata i reklama poslije svake dvije pjesme.">
 <meta name="keywords" content="Veljo Radio, arhiva pjesama, Veljo muzika, domaća muzika, pjesme">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <link rel="canonical" href="https://velimir62.github.io/moja-muzika/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Veljo Radio">
-<meta property="og:title" content="Veljo Radio – Arhiva pjesama">
+<meta property="og:title" content="Veljo Radio — Tvoja muzika">
 <meta property="og:description" content="Arhiva pjesama Veljo Radio. Pregledaj i slušaj domaću muziku, pronađi pjesme i uključi zajednički radio uživo.">
-<meta property="og:url" content="https://velimir62.github.io/moja-muzika/archive.html">
+<meta property="og:url" content="https://velimir62.github.io/moja-muzika/">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="Veljo Radio – Arhiva pjesama">
+<meta name="twitter:title" content="Veljo Radio — Tvoja muzika">
 <meta name="twitter:description" content="Arhiva pjesama Veljo Radio. Pregledaj i slušaj domaću muziku, pronađi pjesme i uključi zajednički radio uživo.">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebSite",
   "name": "Veljo Radio",
-  "url": "https://velimir62.github.io/moja-muzika/archive.html",
+  "url": "https://velimir62.github.io/moja-muzika/",
   "description": "Arhiva pjesama Veljo Radio. Pregledaj i slušaj domaću muziku, pronađi pjesme i uključi zajednički radio uživo.",
   "inLanguage": "sr"
 }
@@ -108,8 +107,7 @@ input {
   <h1>🎵 Veljo Radio</h1>
   <p class="subtitle">Tvoja muzika — radio bez kraja</p>
 
-  <p class="radio-link"><a href="radio.html">📻 UKLJUČI VELJO RADIO — uživo!</a></p>
-
+  <p class="subtitle">Tvoja muzika — radio bez kraja</p>
   <div id="nowPlaying">Učitavam radio...</div>
   <audio id="audio" controls preload="none"></audio>
 
@@ -146,6 +144,12 @@ const REPO = "moja-muzika";
 const BRANCH = "40ef727e4eb93f9ce26521807134fc29c254c536";
 
 const audio = document.getElementById("audio");
+const newsAudio = new Audio();
+newsAudio.preload = "auto";
+const NEWS_URL = "https://raw.githubusercontent.com/velimir62/moja-muzika/master/news/news.mp3";
+let newsPlaying = false;
+let lastNewsKey = "";
+let newsFallbackTimer = null;
 const status = document.getElementById("status");
 const nowPlaying = document.getElementById("nowPlaying");
 const trackList = document.getElementById("trackList");
@@ -475,6 +479,14 @@ async function loadAndPlayUrl(url, track) {
 async function playTrack(index) {
   if (busy || !tracks.length) return;
 
+  if (newsPlaying) {
+    newsPlaying = false;
+    newsAudio.pause();
+    newsAudio.removeAttribute("src");
+    newsAudio.load();
+    if (newsFallbackTimer) clearTimeout(newsFallbackTimer);
+    newsFallbackTimer = null;
+  }
   isPlayingAd = false;
   busy = true;
   currentIndex = (index + tracks.length) % tracks.length;
@@ -722,6 +734,68 @@ audio.addEventListener("error", () => {
   }
 });
 
+
+function newsSlotKeyNow() {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Belgrade", year: "numeric", month: "2-digit",
+    day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  }).formatToParts(new Date());
+  const v = Object.fromEntries(parts.map(p => [p.type, p.value]));
+  return `${v.year}-${v.month}-${v.day}-${v.hour}-${Number(v.minute) < 30 ? "00" : "30"}`;
+}
+
+function finishNews(message) {
+  if (!newsPlaying) return;
+  newsPlaying = false;
+  if (newsFallbackTimer) clearTimeout(newsFallbackTimer);
+  newsFallbackTimer = null;
+  newsAudio.pause();
+  newsAudio.removeAttribute("src");
+  newsAudio.load();
+  say(message);
+  if (!audio.paused) return;
+  if (currentIndex >= 0 && !isPlayingAd) {
+    audio.play().catch(error => say("Vijesti su završene. Pritisni Pusti za nastavak muzike."));
+  }
+}
+
+newsAudio.addEventListener("ended", () => {
+  finishNews("Vijesti su završene — nastavljam muziku.");
+});
+newsAudio.addEventListener("error", () => {
+  finishNews("Vijesti trenutno nisu dostupne — nastavljam muziku.");
+});
+
+function checkNewsSchedule() {
+  if (newsPlaying || audio.paused || isPlayingAd) return;
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Belgrade", hour: "2-digit", minute: "2-digit",
+    year: "numeric", month: "2-digit", day: "2-digit", hourCycle: "h23"
+  }).formatToParts(new Date());
+  const v = Object.fromEntries(parts.map(p => [p.type, p.value]));
+  if (v.minute !== "00" && v.minute !== "30") return;
+  const key = `${v.year}-${v.month}-${v.day}-${v.hour}-${v.minute}`;
+  if (lastNewsKey === key) return;
+  lastNewsKey = key;
+  newsPlaying = true;
+  const resumeTime = audio.currentTime;
+  audio.pause();
+  nowPlaying.textContent = "📰 Vijesti iz Srbije i Republike Srpske";
+  say("Emitujemo najnovije vijesti...");
+  newsAudio.src = NEWS_URL + "?v=" + Date.now();
+  newsAudio.load();
+  newsFallbackTimer = setTimeout(() => {
+    finishNews("Vijesti su predugo trajale — nastavljam muziku.");
+  }, 8 * 60 * 1000);
+  newsAudio.play().then(() => {
+    say("📰 Slušaš vijesti iz Srbije i Republike Srpske.");
+  }).catch(() => {
+    finishNews("Vijesti nisu mogle početi — nastavljam muziku.");
+  });
+}
+
+lastNewsKey = newsSlotKeyNow();
+setInterval(checkNewsSchedule, 1000);
 loadTracks();
 </script>
 </body>
