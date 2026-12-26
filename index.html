@@ -271,41 +271,53 @@ async function loadTracks() {
   say("Učitavam redoslijed 001–121 i tražim sačuvane snimke...");
 
   try {
-    const headers = { Accept: "application/vnd.github+json" };
-    // Git Trees API traži SHA stabala, a ne SHA commita.
-    // Prvo učitajmo commit-e, pa iz njih stvarne tree SHA vrijednosti.
-    const currentCommitResponse = await fetch(
-      `https://api.github.com/repos/${OWNER}/${REPO}/commits/master`,
-      { headers, cache: "no-store" }
-    );
-    const archiveCommitResponse = await fetch(
-      "https://api.github.com/repos/" + OWNER + "/" + REPO +
-        "/commits/40ef727e4eb93f9ce26521807134fc29c254c536",
-      { headers, cache: "no-store" }
-    );
+    let currentData;
+    let archiveData;
 
-    if (!currentCommitResponse.ok || !archiveCommitResponse.ok) {
-      throw new Error("GitHub commit odgovor: " +
-        (!currentCommitResponse.ok ? currentCommitResponse.status : archiveCommitResponse.status));
+    try {
+      const headers = { Accept: "application/vnd.github+json" };
+      const currentCommitResponse = await fetch(
+        `https://api.github.com/repos/${OWNER}/${REPO}/commits/master`,
+        { headers, cache: "no-store" }
+      );
+      const archiveCommitResponse = await fetch(
+        "https://api.github.com/repos/" + OWNER + "/" + REPO +
+          "/commits/40ef727e4eb93f9ce26521807134fc29c254c536",
+        { headers, cache: "no-store" }
+      );
+
+      if (!currentCommitResponse.ok || !archiveCommitResponse.ok) {
+        throw new Error("GitHub commit odgovor: " +
+          (!currentCommitResponse.ok ? currentCommitResponse.status : archiveCommitResponse.status));
+      }
+
+      const [currentCommit, archiveCommit] = await Promise.all([
+        currentCommitResponse.json(), archiveCommitResponse.json()
+      ]);
+      const [currentResponse, archiveResponse] = await Promise.all([
+        fetch(`https://api.github.com/repos/${OWNER}/${REPO}/git/trees/${currentCommit.commit.tree.sha}?recursive=1`,
+          { headers, cache: "no-store" }),
+        fetch(`https://api.github.com/repos/${OWNER}/${REPO}/git/trees/${archiveCommit.commit.tree.sha}?recursive=1`,
+          { headers, cache: "no-store" })
+      ]);
+
+      if (!currentResponse.ok || !archiveResponse.ok) {
+        throw new Error("GitHub lista datoteka: " +
+          (!currentResponse.ok ? currentResponse.status : archiveResponse.status));
+      }
+
+      currentData = await currentResponse.json();
+      archiveData = await archiveResponse.json();
+    } catch (apiError) {
+      console.warn("GitHub API nije dostupan; koristim rezervni popis pjesama.", apiError);
+      const manifestResponse = await fetch("./tracks.json?v=20261226", { cache: "no-store" });
+      if (!manifestResponse.ok) {
+        throw new Error("Ne mogu učitati ni GitHub listu ni rezervni popis pjesama.");
+      }
+      const manifest = await manifestResponse.json();
+      currentData = { tree: manifest.current.map(file => ({ ...file, type: "blob" })) };
+      archiveData = { tree: manifest.archive.map(file => ({ ...file, type: "blob" })) };
     }
-
-    const [currentCommit, archiveCommit] = await Promise.all([
-      currentCommitResponse.json(), archiveCommitResponse.json()
-    ]);
-    const [currentResponse, archiveResponse] = await Promise.all([
-      fetch(`https://api.github.com/repos/${OWNER}/${REPO}/git/trees/${currentCommit.commit.tree.sha}?recursive=1`,
-        { headers, cache: "no-store" }),
-      fetch(`https://api.github.com/repos/${OWNER}/${REPO}/git/trees/${archiveCommit.commit.tree.sha}?recursive=1`,
-        { headers, cache: "no-store" })
-    ]);
-
-    if (!currentResponse.ok || !archiveResponse.ok) {
-      throw new Error("GitHub lista datoteka: " +
-        (!currentResponse.ok ? currentResponse.status : archiveResponse.status));
-    }
-
-    const currentData = await currentResponse.json();
-    const archiveData = await archiveResponse.json();
     if (!Array.isArray(currentData.tree) || !Array.isArray(archiveData.tree)) {
       throw new Error("GitHub nije vratio listu datoteka.");
     }
@@ -384,6 +396,7 @@ async function loadTracks() {
     tracks = currentFiles.filter(file => {
       const name = file.path.split("/").pop();
       return name.toLocaleLowerCase() !== "m.mp3" &&
+        file.path !== "news/news.mp3" &&
         name !== "019 Ту је сада једна екипа.mp3" &&
         name !== "023 Milenko i Rada.mp3" &&
         name !== "112 Ту је сада једна екипа,.mp3" &&
