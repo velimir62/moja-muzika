@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Veljo Radio uživo – Online radio i muzika</title>
-<meta name="description" content="Slušaj Veljo Radio uživo. Zajednički online radio koji emituje domaću muziku non-stop, danju i noću, uz kratke vijesti na srpskom jeziku svakih pola sata.">
+<meta name="description" content="Slušaj Veljo Radio uživo. Domaća muzika non-stop, danju i noću, uz reklamu poslije svake dvije pjesme.">
 <meta name="keywords" content="Veljo Radio uživo, Veljo Radio muzika, online radio, domaća muzika, radio uživo">
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="https://velimir62.github.io/moja-muzika/radio.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Veljo Radio">
 <meta property="og:title" content="Veljo Radio uživo – Online radio i muzika">
-<meta property="og:description" content="Uključi Veljo Radio uživo: zajednički online radio koji emituje domaću muziku non-stop, uz link ka zvaničnim vijestima.">
+<meta property="og:description" content="Uključi Veljo Radio uživo — domaća muzika non-stop.">
 <meta property="og:url" content="https://velimir62.github.io/moja-muzika/radio.html">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="Veljo Radio uživo – Online radio i muzika">
@@ -22,7 +22,7 @@
   "@type": "RadioStation",
   "name": "Veljo Radio",
   "url": "https://velimir62.github.io/moja-muzika/radio.html",
-  "description": "Online radio koji emituje domaću muziku non-stop, uz redovne vijesti.",
+  "description": "Online radio koji emituje domaću muziku non-stop.",
   "inLanguage": "sr"
 }
 </script>
@@ -122,7 +122,7 @@
 
   <div class="card">
     <button id="playBtn">▶ SLUŠAJ RADIO UŽIVO</button>
-    <p style="margin:20px 0 0;color:var(--dim);line-height:1.6">📰 Vijesti na srpskom jeziku — svakih pola sata, u :00 i :30, po vremenu u Srbiji.</p>
+    <p style="margin:20px 0 0;color:var(--dim);line-height:1.6">Domaća muzika non-stop — reklama poslije svake dvije pjesme.</p>
     <div id="nowwrap" hidden>
       <div class="np-label">SADA SVIRA</div>
       <div class="np-title" id="np-title">…</div>
@@ -143,7 +143,7 @@
 
 <section class="seo-catalog" aria-labelledby="catalog-title">
   <h2 id="catalog-title">Veljo Radio — online radio stanica i lista pjesama</h2>
-  <p><strong>Veljo Radio</strong> je online radio stanica sa domaćom muzikom uživo, pjesmama autora Velje i neprekidnim muzičkim programom. Na ovoj stranici možeš slušati radio uživo i pregledati pjesme koje se emituju. Program uključuje vijesti na srpskom jeziku svakih pola sata i kratke reklamne poruke.</p>
+  <p><strong>Veljo Radio</strong> je online radio stanica sa domaćom muzikom uživo, pjesmama autora Velje i neprekidnim muzičkim programom. Na ovoj stranici možeš slušati radio uživo i pregledati pjesme koje se emituju. Program uključuje domaću muziku i kratku reklamnu poruku poslije svake dvije pjesme.</p>
   <h2>Lista pjesama na Veljo Radiju</h2>
   <ul>
     <li>001 Svake noci kada legnem (1)</li>
@@ -304,9 +304,6 @@
 const OWNER = "velimir62";          // tvoj GitHub nalog
 const REPO  = "moja-muzika";        // repository sa pjesmama
 const BRANCH= "master";             // grana (kod tebe je master)
-const NEWS_URL = "https://raw.githubusercontent.com/velimir62/moja-muzika/master/news/news.mp3";
-let newsPlaying = false;
-let lastNewsKey = "";
 const BASE  = `https://${OWNER}.github.io/${REPO}/`;
 // Početak emitovanja stanice (UTC). Program se računa od tog trenutka
 // i vrti u krug zauvek. Promijeni samo ako hoćeš da program krene iz početka.
@@ -316,9 +313,6 @@ const DRIFT_FIX_SEC  = 3;           // dozvoljeno kašnjenje prije ispravke
 
 /* ================= STANJE ================= */
 const audio = document.getElementById("audio");
-const newsAudio = new Audio();
-newsAudio.preload = "auto";
-let newsFallbackTimer = null;
 let tracks = [], starts = [], cycleMs = 0;
 let currentIdx = -1, pendingSeek = 0, playing = false;
 let manualMode = false, manualTrack = null;
@@ -406,7 +400,6 @@ function idxAt(p){
 
 /* ================= REPRODUKCIJA ================= */
 function playAt(){
-  if (newsPlaying) return;
   const p   = posNow();
   const idx = idxAt(p);
   const off = Math.max(0, (p - starts[idx]) / 1000);
@@ -425,14 +418,6 @@ function playAt(){
 }
 
 function paintLive(){
-  if (newsPlaying){
-    const off = newsAudio.currentTime || 0;
-    const dur = isFinite(newsAudio.duration) ? newsAudio.duration : 0;
-    $("np-title").textContent = "📰 Vijesti — RTS i RTRS";
-    $("bar-fill").style.width = dur ? Math.min(100, off / dur * 100) + "%" : "0%";
-    $("np-time").textContent = `${fmt(off)} / ${fmt(dur)}`;
-    return;
-  }
   if (manualMode && manualTrack){
     const off = audio.currentTime || 0;
     const dur = isFinite(audio.duration) ? audio.duration : 0;
@@ -515,9 +500,7 @@ $("returnLive").addEventListener("click", () => {
 /* ================= TOK ================= */
 $("playBtn").addEventListener("click", () => {
   if (!tracks.length) return;
-  lastNewsKey = newsSlotKeyNow(); // ne puštaj vijesti odmah pri uključivanju radija
   playing = true;
-  checkNewsSchedule();
   $("playBtn").hidden = true;
   $("nowwrap").hidden = false;
   $("status").textContent = "";
@@ -541,67 +524,6 @@ audio.addEventListener("error", () => {
   if (playing) $("status").textContent =
     "Problem sa učitavanjem pjesme — čekam sljedeću u programu…";
 });
-
-function finishNews(message){
-  if (!newsPlaying) return;
-  newsPlaying = false;
-  if (newsFallbackTimer) clearTimeout(newsFallbackTimer);
-  newsFallbackTimer = null;
-  newsAudio.pause();
-  newsAudio.removeAttribute("src");
-  newsAudio.load();
-  currentIdx = -1;
-  $("status").textContent = message;
-  if (playing && !manualMode) playAt();
-}
-
-newsAudio.addEventListener("ended", () => {
-  finishNews("Vijesti su završene — nastavljam muzički program.");
-});
-newsAudio.addEventListener("error", () => {
-  finishNews("Vijesti trenutno nisu dostupne — nastavljam muzički program.");
-});
-
-function newsSlotKeyNow(){
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/Belgrade", year: "numeric", month: "2-digit",
-    day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
-  }).formatToParts(new Date());
-  const v = Object.fromEntries(parts.map(p => [p.type, p.value]));
-  const slotMinute = Number(v.minute) < 30 ? "00" : "30";
-  return `${v.year}-${v.month}-${v.day}-${v.hour}-${slotMinute}`;
-}
-
-function checkNewsSchedule(){
-  if (!playing || manualMode || newsPlaying) return;
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/Belgrade",
-    year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", second: "2-digit",
-    hourCycle: "h23"
-  }).formatToParts(new Date());
-  const value = Object.fromEntries(parts.map(p => [p.type, p.value]));
-  if (value.minute !== "00" && value.minute !== "30") return;
-  const key = `${value.year}-${value.month}-${value.day}-${value.hour}-${value.minute}`;
-  if (lastNewsKey === key) return;
-  lastNewsKey = key;
-  newsPlaying = true;
-  currentIdx = -1;
-  audio.pause();
-  newsAudio.src = NEWS_URL + "?v=" + Date.now();
-  newsAudio.load();
-  // Zaštita: čak i ako MP3 ostane zaglavljen bez "ended" ili "error",
-  // muzika se automatski vraća najkasnije nakon osam minuta.
-  newsFallbackTimer = setTimeout(() => {
-    finishNews("Prekid vijesti — nastavljam muzički program.");
-  }, 8 * 60 * 1000);
-  newsAudio.play().then(() => {
-    $("status").textContent = "Emitujemo vijesti sa RTS-a i RTRS-a.";
-    paintLive();
-  }).catch(() => {
-    finishNews("Vijesti nisu mogle početi — nastavljam muzički program.");
-  });
-}
 
 async function init(){
   const st = $("status");
@@ -635,10 +557,9 @@ async function init(){
 
     $("upnext").hidden = false;
     paintUpNext();
-    setInterval(() => {          // prati muziku i raspored vijesti po vremenu Srbije
+    setInterval(() => {
       if (playing && !manualMode){
-        checkNewsSchedule();
-        if (!newsPlaying) playAt();
+        playAt();
       }
       paintLive();
     }, 1000);
