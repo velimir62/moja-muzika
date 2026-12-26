@@ -77,7 +77,7 @@ input {
 }
 </style>
 
-<meta name="description" content="Veljo Radio — slušaj i biraj pjesme sa kompletne liste. Reklama poslije svake dvije pjesme.">
+<meta name="description" content="Veljo Radio — slušaj i biraj pjesme sa kompletne liste. Vijesti svakog punog sata i reklama poslije svake dvije pjesme.">
 <meta name="keywords" content="Veljo Radio, arhiva pjesama, Veljo muzika, domaća muzika, pjesme">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <link rel="canonical" href="https://velimir62.github.io/moja-muzika/">
@@ -142,6 +142,12 @@ const REPO = "moja-muzika";
 const BRANCH = "40ef727e4eb93f9ce26521807134fc29c254c536";
 
 const audio = document.getElementById("audio");
+const newsAudio = new Audio();
+newsAudio.preload = "none";
+const NEWS_URL = "https://raw.githubusercontent.com/velimir62/moja-muzika/master/news/news.mp3";
+let newsPlaying = false;
+let lastNewsKey = "";
+let newsFallbackTimer = null;
 const status = document.getElementById("status");
 const nowPlaying = document.getElementById("nowPlaying");
 const trackList = document.getElementById("trackList");
@@ -471,6 +477,7 @@ async function loadAndPlayUrl(url, track) {
 async function playTrack(index) {
   if (busy || !tracks.length) return;
 
+  stopNews();
   isPlayingAd = false;
   busy = true;
   currentIndex = (index + tracks.length) % tracks.length;
@@ -628,6 +635,14 @@ playButton.addEventListener("click", async () => {
     return;
   }
 
+  if (newsPlaying) {
+    stopNews();
+    if (currentIndex >= 0 && audio.src) {
+      try { await audio.play(); } catch (error) { say("Reprodukcija nije uspjela: " + error.message); }
+      return;
+    }
+  }
+
   if (audio.paused) {
     if (currentIndex < 0 || !audio.src) {
       playTrack(0);
@@ -718,6 +733,78 @@ audio.addEventListener("error", () => {
   }
 });
 
+
+function belgradeHourKey() {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Belgrade",
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return values.year + "-" + values.month + "-" + values.day + "-" + values.hour;
+}
+
+function stopNews() {
+  if (!newsPlaying) return;
+  newsPlaying = false;
+  if (newsFallbackTimer) clearTimeout(newsFallbackTimer);
+  newsFallbackTimer = null;
+  newsAudio.pause();
+  newsAudio.removeAttribute("src");
+  newsAudio.load();
+}
+
+function finishNews(message) {
+  if (!newsPlaying) return;
+  stopNews();
+  say(message);
+  if (currentIndex >= 0 && !isPlayingAd) {
+    audio.play().catch(() => say("Vijesti su završene. Pritisni Pusti za nastavak muzike."));
+  }
+}
+
+newsAudio.addEventListener("ended", () => {
+  finishNews("Vijesti su završene — nastavljam muziku.");
+});
+newsAudio.addEventListener("error", () => {
+  finishNews("Vijesti trenutno nisu dostupne — nastavljam muziku.");
+});
+
+function checkNewsSchedule() {
+  if (newsPlaying || audio.paused || isPlayingAd || busy) return;
+
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Belgrade",
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  if (values.minute !== "00") return;
+
+  const key = values.year + "-" + values.month + "-" + values.day + "-" + values.hour;
+  if (lastNewsKey === key) return;
+  lastNewsKey = key;
+
+  newsPlaying = true;
+  audio.pause();
+  nowPlaying.textContent = "📰 Vijesti iz Srbije i Republike Srpske";
+  say("Emitujemo najnovije vijesti...");
+  newsAudio.src = NEWS_URL + "?v=" + Date.now();
+  newsAudio.load();
+  newsFallbackTimer = setTimeout(() => {
+    finishNews("Vijesti su predugo trajale — nastavljam muziku.");
+  }, 8 * 60 * 1000);
+
+  newsAudio.play().then(() => {
+    say("📰 Slušaš vijesti iz Srbije i Republike Srpske.");
+  }).catch(() => {
+    finishNews("Vijesti nisu mogle početi — nastavljam muziku.");
+  });
+}
+
+// Ne pušta vijesti odmah pri otvaranju stranice; prvi termin je naredni puni sat.
+lastNewsKey = belgradeHourKey();
+setInterval(checkNewsSchedule, 1000);
 
 loadTracks();
 </script>
