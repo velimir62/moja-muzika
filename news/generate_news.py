@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
-"""Build a short Serbian-language hourly news bulletin for Veljo Radio.
+"""Veljo Radio - automatske vijesti (zamjena za news/generate_news.py).
 
-Razlika u odnosu na staru verziju: svaka recenica se sintetise ZASEBNO
-(edge-tts poziv po recenici), svaki isjecak se provjeri (trajanje + glasnoca)
-i po potrebi ponovi, pa se dijelovi spajaju concat demuxerom bez audio filtera.
-Tako najava i odjava ne mogu biti ostecene, a tih fajl se ne moze objaviti.
+Sta je ispravljeno u odnosu na staru verziju:
+  * datum je u ispravnom padezu ("dvadeset sedmog decembra dvije hiljade
+    dvadeset seste godine", a ne "prvi januar ... godine");
+  * najava je uvijek "Slusate vijesti na Veljo radiju.", odjava
+    "To su bile vijesti na Veljo radiju.";
+  * svaka recenica se sintetise ZASEBNO (jedan edge-tts poziv po recenici),
+    svaki isjecak se provjeri (trajanje + glasnoca) i po potrebi ponovi;
+  * dijelovi se spajaju najprostijim concat putem, bez audio filtera;
+  * tih ili prekratak fajl se NE moze objaviti - stari news.mp3 ostaje.
 """
 import html
 import os
@@ -29,7 +34,7 @@ MAX_PER_FEED = 4
 INTRO = "Slušate vijesti na Veljo radiju."
 OUTRO = "To su bile vijesti na Veljo radiju."
 PAUSE_SECONDS = 0.45
-MIN_MAX_VOLUME_DB = -20.0   # ispod ovoga = tih fajl (digitalna tisina je -91 dB)
+MIN_MAX_VOLUME_DB = -20.0
 
 
 def clean(value):
@@ -49,7 +54,7 @@ def tag_text(node, names):
 
 
 def read_feed(label, url):
-    request = urllib.request.Request(url, headers={"User-Agent": "VeljoRadioNews/1.0"})
+    request = urllib.request.Request(url, headers={"User-Agent": "VeljoRadioNews/2.0"})
     with urllib.request.urlopen(request, timeout=25) as response:
         root = ET.fromstring(response.read())
     items = root.findall(".//item")
@@ -68,33 +73,37 @@ def read_feed(label, url):
     return label, stories
 
 
+WEEKDAYS = ["ponedjeljak", "utorak", "srijedu", "četvrtak", "petak", "subotu", "nedjelju"]
+ORDINALS = {
+    1: "prvog", 2: "drugog", 3: "trećeg", 4: "četvrtog", 5: "petog",
+    6: "šestog", 7: "sedmog", 8: "osmog", 9: "devetog", 10: "desetog",
+    11: "jedanaestog", 12: "dvanaestog", 13: "trinaestog", 14: "četrnaestog",
+    15: "petnaestog", 16: "šesnaestog", 17: "sedamnaestog", 18: "osamnaestog",
+    19: "devetnaestog", 20: "dvadesetog", 21: "dvadeset prvog",
+    22: "dvadeset drugog", 23: "dvadeset trećeg", 24: "dvadeset četvrtog",
+    25: "dvadeset petog", 26: "dvadeset šestog", 27: "dvadeset sedmog",
+    28: "dvadeset osmog", 29: "dvadeset devetog", 30: "tridesetog",
+    31: "trideset prvog",
+}
+MONTHS = ["januara", "februara", "marta", "aprila", "maja", "juna",
+          "jula", "avgusta", "septembra", "oktobra", "novembra", "decembra"]
+YEAR_WORDS = {
+    2024: "dvije hiljade dvadeset četvrte",
+    2025: "dvije hiljade dvadeset pete",
+    2026: "dvije hiljade dvadeset šeste",
+    2027: "dvije hiljade dvadeset sedme",
+    2028: "dvije hiljade dvadeset osme",
+    2029: "dvije hiljade dvadeset devete",
+    2030: "dvije hiljade tridesete",
+}
+
+
 def serbian_news_date():
     now = datetime.now(ZoneInfo("Europe/Belgrade"))
-    weekdays = ["ponedjeljak", "utorak", "srijedu", "četvrtak", "petak", "subotu", "nedjelju"]
-    ordinals = {
-        1: "prvog", 2: "drugog", 3: "trećeg", 4: "četvrtog", 5: "petog",
-        6: "šestog", 7: "sedmog", 8: "osmog", 9: "devetog", 10: "desetog",
-        11: "jedanaestog", 12: "dvanaestog", 13: "trinaestog", 14: "četrnaestog",
-        15: "petnaestog", 16: "šesnaestog", 17: "sedamnaestog", 18: "osamnaestog",
-        19: "devetnaestog", 20: "dvadesetog", 21: "dvadeset prvog",
-        22: "dvadeset drugog", 23: "dvadeset trećeg", 24: "dvadeset četvrtog",
-        25: "dvadeset petog", 26: "dvadeset šestog", 27: "dvadeset sedmog",
-        28: "dvadeset osmog", 29: "dvadeset devetog", 30: "tridesetog",
-        31: "trideset prvog",
-    }
-    months = ["januara", "februara", "marta", "aprila", "maja", "juna",
-              "jula", "avgusta", "septembra", "oktobra", "novembra", "decembra"]
-    year_words = {
-        2026: "dvije hiljade dvadeset šeste",
-        2027: "dvije hiljade dvadeset sedme",
-        2028: "dvije hiljade dvadeset osme",
-        2029: "dvije hiljade dvadeset devete",
-        2030: "dvije hiljade tridesete",
-    }
-    year = year_words.get(now.year, str(now.year))
+    year = YEAR_WORDS.get(now.year, str(now.year))
     return (
-        f"Veljo vijesti za {weekdays[now.weekday()]}, "
-        f"{ordinals[now.day]} {months[now.month - 1]} {year} godine."
+        f"Danas je {WEEKDAYS[now.weekday()]}, "
+        f"{ORDINALS[now.day]} {MONTHS[now.month - 1]} {year} godine."
     )
 
 
@@ -121,26 +130,28 @@ def max_volume_db(path):
     return float(match.group(1)) if match else -99.0
 
 
-def build_text_items(sections, errors):
-    """Sve sto treba izgovoriti, kao lista zasebnih recenica."""
+def sentence(text):
+    text = text.strip()
+    if text and not text.endswith((".", "!", "?")):
+        text += "."
+    return text
+
+
+def build_items(sections, errors):
     items = [INTRO, serbian_news_date()]
     for label, stories in sections:
-        items.append(label + ".")
-        for number, (title, summary) in enumerate(stories, 1):
-            items.append(f"Vijest {number}. {title}.")
-            if summary:
-                summary = summary[:550].strip()
-                if summary and not summary.endswith((".", "!", "?")):
-                    summary += "."
-                items.append(summary)
+        items.append(sentence(label))
+        for title, summary in stories:
+            items.append(sentence(title))
+            if summary and summary.casefold() != title.casefold():
+                items.append(sentence(summary[:550].strip()))
     if errors:
         items.append("Napomena: jedan izvor vijesti trenutno nije dostupan.")
     items.append(OUTRO)
-    return [item.strip() for item in items if item.strip()]
+    return [item for item in items if item]
 
 
 def make_part(text, index, workdir):
-    """Jedna recenica -> TTS -> provjera -> WAV 48 kHz mono."""
     mp3 = workdir / f"part-{index:03d}.mp3"
     wav = workdir / f"part-{index:03d}.wav"
     minimum = max(0.5, 0.012 * len(text))
@@ -185,7 +196,7 @@ def main():
     if not sections:
         raise RuntimeError("Nijedan izvor vijesti nije dostupan: " + "; ".join(errors))
 
-    items = build_text_items(sections, errors)
+    items = build_items(sections, errors)
     print(f"Broj dijelova za sintezu: {len(items)}")
 
     with tempfile.TemporaryDirectory(dir=OUT.parent) as tmp:
@@ -200,13 +211,12 @@ def main():
             parts.append(make_part(text, index, workdir))
             print(f"OK dio {index}: {text[:70]}")
 
-        # concat demuxer, bez ijednog audio filtera
         lista = workdir / "lista.txt"
         lines = []
         for wav in parts:
             lines.append(f"file '{wav.name}'")
             lines.append(f"file '{silence.name}'")
-        lines.pop()  # bez pauze poslije odjave
+        lines.pop()
         lista.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
         final = workdir / "news-final.mp3"
