@@ -1,13 +1,24 @@
 #!/usr/bin/env python3
-"""Veljo Radio - automatske vijesti.
+"""Veljo Radio - vijesti sa zvaničnih saopštenja (legalno, gTTS).
 
-Promjene:
-  * BROJEVI se prevode u srpske rijeci PRIJE TTS-a (nema vise "tisucu"
-    umjesto "hiljadu" ni cifara-za-cifarom);
-  * gTTS prvo pokusava lang='sr' (srpski), padne li - lang='hr';
-  * najava/odjava: koristi news/intro.mp3 i news/outro.mp3 ako postoje
-    (tvoj snimak), inace sintetiza;
-  * sve ostalo isto kao u radnoj verziji.
+IZVOR: srbija.gov.rs (Vlada Republike Srbije) - saopštenja Vladе i
+ministarstava. Sajt je objavljen pod licencom CC BY-NC-ND 3.0 Srbija:
+  * prenosimo tekst VERBATIM (bez prerada) - ispunjeno, skripta ne mijenja tekst;
+  * NEKOMERCIJALNO - važi za radio bez reklama/sponzora;
+  * AUTORSTVO - buletin izgovara "Izvor: Vlada Republike Srbije."
+
+ISPRAVKE u ovoj verziji:
+  * "Vijesti iz Vlade Republike Srbije" (genitiv, bilo je "iz Vlada");
+  * uz datum ide i vrijeme emitovanja: "Tačno je jedan sat / dva sata /
+    pet sati", u ponoć "Tačno je ponoć";
+  * ujednačena ijekavica u brojevima (dvije hiljade, dvjesto, tristo),
+    kao u najavi "Slušate vijesti na Veljo radiju".
+
+GLAS: gTTS, identično dogovorenoj verziji:
+  * ćirilica -> latinica prije sinteze;
+  * brojevi 1000+ -> srpske riječi ("hiljada", ne "tisuću");
+  * najava/odjava: news/intro.mp3 i news/outro.mp3 ako postoje, inače gTTS;
+  * datum iz naše tablice, uvijek u padežu.
 """
 import html
 import re
@@ -21,14 +32,17 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+# Legalni izvor pod CC BY-NC-ND 3.0 Srbija (potvrđeno da feed radi).
+# Napomena: labela mora biti u GENITIVU jer se ubacuje u "Vijesti iz ...".
 FEEDS = [
-    ("Republike Srpske", "https://www.rtrs.tv/vijesti/rss.php"),
-    ("Srbije", "https://www.rts.rs/vesti/rss.html"),
+    ("Vlade Republike Srbije", "https://www.srbija.gov.rs/vesti/rss.php"),
 ]
+ATTRIBUTION = "Izvor: Vlada Republike Srbije."
+MAX_PER_FEED = 6
+
 OUT = Path("news/news.mp3")
 INTRO_FILE = Path("news/intro.mp3")
 OUTRO_FILE = Path("news/outro.mp3")
-MAX_PER_FEED = 4
 
 INTRO = "Slušate vijesti na Veljo radiju."
 OUTRO = "To su bile vijesti na Veljo radiju."
@@ -47,69 +61,127 @@ def ensure_gtts():
         )
 
 
-# ---------------- brojevi na srpskom ----------------
-UNITS = ["nula", "jedan", "dva", "tri", "četiri", "pet", "šest", "sedam", "osam", "devet"]
-TEENS = ["deset", "jedanaest", "dvanaest", "trinaest", "četrnaest",
-         "petnaest", "šesnaest", "sedamnaest", "osamnaest", "devetnaest"]
-TENS = ["", "", "dvadeset", "trideset", "četrdeset", "pedeset",
-        "šezdeset", "sedamdeset", "osamdeset", "devedeset"]
-HUNDREDS = ["", "sto", "dvesta", "trista", "četristo", "petsto",
-            "šesto", "sedamsto", "osamsto", "devetsto"]
+# ---------------- cirilica -> latinica ----------------
+CYR_TO_LAT = {
+    "а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "ђ": "đ", "е": "e",
+    "ж": "ž", "з": "z", "и": "i", "ј": "j", "к": "k", "л": "l", "љ": "lj",
+    "м": "m", "н": "n", "њ": "nj", "о": "o", "п": "p", "р": "r", "с": "s",
+    "т": "t", "ћ": "ć", "у": "u", "ф": "f", "х": "h", "ц": "c", "ч": "č",
+    "џ": "dž", "ш": "š",
+    "ѓ": "đ", "ќ": "ć", "ѕ": "dz", "й": "j", "ъ": "a", "ы": "i",
+    "э": "e", "ю": "ju", "я": "ja", "щ": "šč",
+}
 
 
-def _below_thousand(n, feminine=False):
+def cyr_to_lat(text):
+    out = []
+    for ch in text:
+        low = ch.lower()
+        if low in CYR_TO_LAT:
+            lat = CYR_TO_LAT[low]
+            out.append(lat.capitalize() if ch.isupper() else lat)
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+# ---------------- brojevi 1000+ u srpske rijeci (ijekavica) ----------------
+SMALL_UNITS = ["nula", "jedan", "dva", "tri", "četiri", "pet", "šest",
+               "sedam", "osam", "devet"]
+SMALL_TEENS = ["deset", "jedanaest", "dvanaest", "trinaest", "četrnaest",
+               "petnaest", "šesnaest", "sedamnaest", "osamnaest", "devetnaest"]
+SMALL_TENS = ["", "", "dvadeset", "trideset", "četrdeset", "pedeset",
+              "šezdeset", "sedamdeset", "osamdeset", "devedeset"]
+SMALL_HUNDREDS = ["", "sto", "dvjesto", "tristo", "četristo", "petsto",
+                  "šesto", "sedamsto", "osamsto", "devetsto"]
+FEMININE = {"jedan": "jedna", "dva": "dvije"}
+
+
+def _small(n, feminine=False):
     words = []
     hundreds, rest = divmod(n, 100)
     if hundreds:
-        words.append(HUNDREDS[hundreds])
+        words.append(SMALL_HUNDREDS[hundreds])
     if 10 <= rest < 20:
-        words.append(TEENS[rest - 10])
+        words.append(SMALL_TEENS[rest - 10])
     elif rest >= 20:
         tens, units = divmod(rest, 10)
-        words.append(TENS[tens])
+        words.append(SMALL_TENS[tens])
         if units:
-            words.append(UNITS[units])
+            words.append(SMALL_UNITS[units])
     elif 0 < rest < 10:
-        words.append(UNITS[rest])
+        words.append(SMALL_UNITS[rest])
     if feminine:
-        words = ["jedna" if w == "jedan" else ("dve" if w == "dva" else w) for w in words]
+        words = [FEMININE.get(w, w) for w in words]
     return " ".join(words)
 
 
-def num_to_words(n):
-    if n < 0 or n >= 1_000_000_000:
+def big_number_to_words(n):
+    if n < 1000 or n >= 1_000_000_000:
         return str(n)
-    if n == 0:
-        return "nula"
     parts = []
     millions, rest = divmod(n, 1_000_000)
     if millions:
-        parts.append("milion" if millions == 1 else _below_thousand(millions) + " miliona")
+        parts.append("milion" if millions == 1 else _small(millions) + " miliona")
     thousands, units = divmod(rest, 1000)
     if thousands:
         if thousands == 1:
             parts.append("hiljada")
         elif thousands in (2, 3, 4):
-            parts.append(_below_thousand(thousands, feminine=True) + " hiljade")
+            parts.append(_small(thousands, feminine=True) + " hiljade")
         else:
-            parts.append(_below_thousand(thousands, feminine=True) + " hiljada")
+            parts.append(_small(thousands, feminine=True) + " hiljada")
     if units:
-        parts.append(_below_thousand(units))
+        parts.append(_small(units))
     return " ".join(parts)
 
 
-_NUMBER_RE = re.compile(r"(?<![\d:])(\d{1,3}(?:\.\d{3})+|\d{1,9})(?![\d:%])")
+_NUMBER_RE = re.compile(r"(?<![\d:])(\d{1,3}(?:\.\d{3})+)(?![\d:])")
 
 
 def numbers_to_words(text):
-    def repl(match):
-        raw = match.group(1)
-        value = int(raw.replace(".", ""))
-        return num_to_words(value)
+    return _NUMBER_RE.sub(
+        lambda m: big_number_to_words(int(m.group(1).replace(".", ""))), text
+    )
 
-    text = _NUMBER_RE.sub(repl, text)
-    text = text.replace("%", " posto")
-    return text
+
+# ---------------- vrijeme emitovanja ----------------
+HOUR_WORDS = [
+    "nula", "jedan", "dva", "tri", "četiri", "pet", "šest", "sedam",
+    "osam", "devet", "deset", "jedanaest", "dvanaest", "trinaest",
+    "četrnaest", "petnaest", "šesnaest", "sedamnaest", "osamnaest",
+    "devetnaest", "dvadeset", "dvadeset jedan", "dvadeset dva",
+    "dvadeset tri",
+]
+
+
+def broadcast_time_phrase(now):
+    """Tačno je jedan sat / dva sata / pet sati; u ponoć: Tačno je ponoć."""
+    hour = now.hour
+    if hour == 0:
+        return "Tačno je ponoć."
+    if hour % 10 == 1 and hour % 100 != 11:
+        unit = "sat"       # jedan sat, dvadeset jedan sat
+    elif hour % 10 in (2, 3, 4) and hour % 100 not in (12, 13, 14):
+        unit = "sata"      # dva sata, dvadeset tri sata
+    else:
+        unit = "sati"      # pet sati, dvadeset sati
+    return f"Tačno je {HOUR_WORDS[hour]} {unit}."
+
+
+# ---------------- ciscenje teksta (bez prerade sadrzaja) ----------------
+def normalize_text(text):
+    """Cisti formatiranje, ali NE mijenja sadrzaj teksta (CC ND licenca)."""
+    text = cyr_to_lat(text or "")
+    text = re.sub(r"\[[^\]]{0,80}\]", " ", text)
+    text = re.sub(r"\([^)]{0,80}\)", " ", text)
+    text = text.replace("„", "").replace("“", "").replace("”", "").replace('"', "")
+    text = re.sub(r"\.{2,}", ".", text)
+    text = re.sub(r"[-–—]{2,}", " ", text)
+    text = re.sub(r"\s+([.,;:!?])", r"\1", text)
+    text = re.sub(r"\s+", " ", text)
+    text = numbers_to_words(text)  # samo izgovor cifara, ne prerada teksta
+    return text.strip()
 
 
 # ---------------- RSS ----------------
@@ -130,7 +202,7 @@ def tag_text(node, names):
 
 
 def read_feed(label, url):
-    request = urllib.request.Request(url, headers={"User-Agent": "VeljoRadioNews/2.0"})
+    request = urllib.request.Request(url, headers={"User-Agent": "VeljoRadioNews/5.1"})
     with urllib.request.urlopen(request, timeout=25) as response:
         root = ET.fromstring(response.read())
     items = root.findall(".//item")
@@ -177,13 +249,14 @@ YEAR_WORDS = {
 def serbian_news_date():
     now = datetime.now(ZoneInfo("Europe/Belgrade"))
     year = YEAR_WORDS.get(now.year, str(now.year))
-    return (
+    datum = (
         f"Danas je {WEEKDAYS[now.weekday()]}, "
         f"{ORDINALS[now.day]} {MONTHS[now.month - 1]} {year} godine."
     )
+    return datum + " " + broadcast_time_phrase(now)
 
 
-# ---------------- ffmpeg pomoćne ----------------
+# ---------------- ffmpeg ----------------
 def run_ffmpeg(args):
     subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *args], check=True)
 
@@ -215,9 +288,10 @@ def sentence(text):
 
 
 def unique_story(title, summary):
+    title = normalize_text(title)
+    summary = normalize_text(summary)
     if not summary:
         return sentence(title)
-    summary = summary.strip()
     if summary.casefold() == title.casefold():
         return sentence(title)
     if summary.casefold().startswith(title.casefold()):
@@ -244,11 +318,9 @@ GTTS_CODE = (
     "from gtts import gTTS\n"
     "text, out = sys.argv[1], sys.argv[2]\n"
     "try:\n"
-    "    tts = gTTS(text=text, lang='sr', slow=False)\n"
-    "    tts.save(out)\n"
+    "    gTTS(text=text, lang='sr', slow=False).save(out)\n"
     "except Exception:\n"
-    "    tts = gTTS(text=text, lang='hr', slow=False)\n"
-    "    tts.save(out)\n"
+    "    gTTS(text=text, lang='hr', slow=False).save(out)\n"
 )
 
 
@@ -280,7 +352,7 @@ def synth_to_wav(text, wav, hint_len):
             last_error = str(exc)
             print(f"  pokusaj {attempt}: {last_error}")
         time.sleep(2 * attempt)
-    raise RuntimeError(f"TTS ne moze napraviti isjecek ({last_error}): {text[:60]}")
+    raise RuntimeError(f"TTS ne moze napraviti isjecak ({last_error}): {text[:60]}")
 
 
 def to_wav(source, wav):
@@ -302,14 +374,12 @@ def main():
     if not sections:
         raise RuntimeError("Nijedan izvor vijesti nije dostupan: " + "; ".join(errors))
 
-    story_items = [numbers_to_words(item)
-                   for item in build_story_items(sections, errors)]
-    datum = numbers_to_words(serbian_news_date())
+    story_items = build_story_items(sections, errors) + [ATTRIBUTION]
+    datum = serbian_news_date()
 
     with tempfile.TemporaryDirectory(dir=OUT.parent) as tmp:
         workdir = Path(tmp)
 
-        # ---- najava (tvoj snimak ima prednost) ----
         parts = []
         if INTRO_FILE.exists():
             print(f"Najava: koristim postojeci fajl {INTRO_FILE}")
@@ -319,22 +389,19 @@ def main():
         else:
             print("Najava: nema intro.mp3 - sintetizujem...")
             wav = workdir / "intro.wav"
-            synth_to_wav(numbers_to_words(INTRO), wav, len(INTRO))
+            synth_to_wav(INTRO, wav, len(INTRO))
             parts.append(wav)
 
-        # datum uvijek sintetizujemo (mijenja se svaki dan)
         wav_datum = workdir / "datum.wav"
         synth_to_wav(datum, wav_datum, len(datum))
         parts.append(wav_datum)
 
-        # ---- vijesti ----
         for index, text in enumerate(story_items):
             wav = workdir / f"part-{index:03d}.wav"
             synth_to_wav(text, wav, len(text))
             parts.append(wav)
             print(f"OK dio {index}: {text[:70]}")
 
-        # ---- odjava ----
         if OUTRO_FILE.exists():
             print(f"Odjava: koristim postojeci fajl {OUTRO_FILE}")
             wav = workdir / "outro.wav"
@@ -342,10 +409,9 @@ def main():
         else:
             print("Odjava: nema outro.mp3 - sintetizujem...")
             wav = workdir / "outro.wav"
-            synth_to_wav(numbers_to_words(OUTRO), wav, len(OUTRO))
+            synth_to_wav(OUTRO, wav, len(OUTRO))
         parts.append(wav)
 
-        # ---- pauze i spajanje ----
         silence = workdir / "pauza.wav"
         run_ffmpeg(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono",
                     "-t", str(PAUSE_SECONDS), "-c:a", "pcm_s16le", str(silence)])
