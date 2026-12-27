@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Veljo Radio - automatske vijesti.
 
-NAJAVA I ODJAVA:
-  1) Ako postoje news/intro.mp3 i news/outro.mp3 (snimak vlasnika radija),
-     koriste se oni kakvi jesu - TTS ih nikad ne dira. 100% pouzdano.
-  2) Ako ne postoje, sintetisu se preko gTTS (lang=hr).
-VIJESTI: naslovi i sazetci iz RTS-a i RTRS-a, kao i do sada (radili su ispravno).
+Promjene:
+  * BROJEVI se prevode u srpske rijeci PRIJE TTS-a (nema vise "tisucu"
+    umjesto "hiljadu" ni cifara-za-cifarom);
+  * gTTS prvo pokusava lang='sr' (srpski), padne li - lang='hr';
+  * najava/odjava: koristi news/intro.mp3 i news/outro.mp3 ako postoje
+    (tvoj snimak), inace sintetiza;
+  * sve ostalo isto kao u radnoj verziji.
 """
 import html
-import os
 import re
 import subprocess
 import sys
@@ -46,6 +47,72 @@ def ensure_gtts():
         )
 
 
+# ---------------- brojevi na srpskom ----------------
+UNITS = ["nula", "jedan", "dva", "tri", "četiri", "pet", "šest", "sedam", "osam", "devet"]
+TEENS = ["deset", "jedanaest", "dvanaest", "trinaest", "četrnaest",
+         "petnaest", "šesnaest", "sedamnaest", "osamnaest", "devetnaest"]
+TENS = ["", "", "dvadeset", "trideset", "četrdeset", "pedeset",
+        "šezdeset", "sedamdeset", "osamdeset", "devedeset"]
+HUNDREDS = ["", "sto", "dvesta", "trista", "četristo", "petsto",
+            "šesto", "sedamsto", "osamsto", "devetsto"]
+
+
+def _below_thousand(n, feminine=False):
+    words = []
+    hundreds, rest = divmod(n, 100)
+    if hundreds:
+        words.append(HUNDREDS[hundreds])
+    if 10 <= rest < 20:
+        words.append(TEENS[rest - 10])
+    elif rest >= 20:
+        tens, units = divmod(rest, 10)
+        words.append(TENS[tens])
+        if units:
+            words.append(UNITS[units])
+    elif 0 < rest < 10:
+        words.append(UNITS[rest])
+    if feminine:
+        words = ["jedna" if w == "jedan" else ("dve" if w == "dva" else w) for w in words]
+    return " ".join(words)
+
+
+def num_to_words(n):
+    if n < 0 or n >= 1_000_000_000:
+        return str(n)
+    if n == 0:
+        return "nula"
+    parts = []
+    millions, rest = divmod(n, 1_000_000)
+    if millions:
+        parts.append("milion" if millions == 1 else _below_thousand(millions) + " miliona")
+    thousands, units = divmod(rest, 1000)
+    if thousands:
+        if thousands == 1:
+            parts.append("hiljada")
+        elif thousands in (2, 3, 4):
+            parts.append(_below_thousand(thousands, feminine=True) + " hiljade")
+        else:
+            parts.append(_below_thousand(thousands, feminine=True) + " hiljada")
+    if units:
+        parts.append(_below_thousand(units))
+    return " ".join(parts)
+
+
+_NUMBER_RE = re.compile(r"(?<![\d:])(\d{1,3}(?:\.\d{3})+|\d{1,9})(?![\d:%])")
+
+
+def numbers_to_words(text):
+    def repl(match):
+        raw = match.group(1)
+        value = int(raw.replace(".", ""))
+        return num_to_words(value)
+
+    text = _NUMBER_RE.sub(repl, text)
+    text = text.replace("%", " posto")
+    return text
+
+
+# ---------------- RSS ----------------
 def clean(value):
     value = html.unescape(value or "")
     value = re.sub(r"<!\[CDATA\[|\]\]>", "", value)
@@ -116,6 +183,7 @@ def serbian_news_date():
     )
 
 
+# ---------------- ffmpeg pomoćne ----------------
 def run_ffmpeg(args):
     subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *args], check=True)
 
@@ -159,25 +227,34 @@ def unique_story(title, summary):
     return sentence(title) + " " + sentence(summary[:550])
 
 
-def build_items(sections, errors):
-    """Vijesti koje se sintetisu (bez najave i odjave - one su posebno)."""
+def build_story_items(sections, errors):
     items = []
     for label, stories in sections:
         items.append(f"Vijesti iz {label}.")
         for title, summary in stories:
             items.append(unique_story(title, summary))
-        items.append(serbian_news_date() if not items else "")
-    # datum ide samo jednom, odmah nakon najave - vratimo ga na pocetak:
-    return [item for item in items if item]
+    if errors:
+        items.append("Napomena: jedan izvor vijesti trenutno nije dostupan.")
+    return items
 
 
-GTTS_CODE = "import sys; from gtts import gTTS; gTTS(text=sys.argv[1], lang='hr', slow=False).save(sys.argv[2])"
+# ---------------- TTS ----------------
+GTTS_CODE = (
+    "import sys\n"
+    "from gtts import gTTS\n"
+    "text, out = sys.argv[1], sys.argv[2]\n"
+    "try:\n"
+    "    tts = gTTS(text=text, lang='sr', slow=False)\n"
+    "    tts.save(out)\n"
+    "except Exception:\n"
+    "    tts = gTTS(text=text, lang='hr', slow=False)\n"
+    "    tts.save(out)\n"
+)
 
 
-def synth_to_wav(text, wav, minimum_hint_len):
-    """gTTS -> provjera -> WAV 48 kHz mono."""
+def synth_to_wav(text, wav, hint_len):
     mp3 = wav.with_suffix(".tts.mp3")
-    minimum = max(0.5, 0.012 * minimum_hint_len)
+    minimum = max(0.5, 0.012 * hint_len)
     last_error = "nepoznato"
     for attempt in range(1, 4):
         try:
@@ -207,13 +284,14 @@ def synth_to_wav(text, wav, minimum_hint_len):
 
 
 def to_wav(source, wav):
-    """Bilo koji audio fajl -> WAV 48 kHz mono (za intro/outro od vlasnika)."""
     run_ffmpeg(["-i", str(source), "-ar", "48000", "-ac", "1",
                 "-c:a", "pcm_s16le", str(wav)])
 
 
 def main():
     OUT.parent.mkdir(parents=True, exist_ok=True)
+    ensure_gtts()
+
     sections = []
     errors = []
     for label, url in FEEDS:
@@ -224,43 +302,32 @@ def main():
     if not sections:
         raise RuntimeError("Nijedan izvor vijesti nije dostupan: " + "; ".join(errors))
 
-    story_items = []
-    first_section = True
-    for label, stories in sections:
-        story_items.append(f"Vijesti iz {label}.")
-        for title, summary in stories:
-            story_items.append(unique_story(title, summary))
-    if errors:
-        story_items.insert(len(sections[0][1]) + 2,
-                           "Napomena: jedan izvor vijesti trenutno nije dostupan.")
+    story_items = [numbers_to_words(item)
+                   for item in build_story_items(sections, errors)]
+    datum = numbers_to_words(serbian_news_date())
 
     with tempfile.TemporaryDirectory(dir=OUT.parent) as tmp:
         workdir = Path(tmp)
 
         # ---- najava (tvoj snimak ima prednost) ----
-        intro_parts = []
+        parts = []
         if INTRO_FILE.exists():
             print(f"Najava: koristim postojeci fajl {INTRO_FILE}")
             wav = workdir / "intro.wav"
             to_wav(INTRO_FILE, wav)
-            intro_parts.append(wav)
-            # datum ide kao TTS odmah poslije najave
-            wav_datum = workdir / "datum.wav"
-            print("Datum: sintetizujem (gTTS)...")
-            synth_to_wav(serbian_news_date(), wav_datum, len(serbian_news_date()))
-            intro_parts.append(wav_datum)
+            parts.append(wav)
         else:
-            ensure_gtts()
-            print("Najava: nema intro.mp3 - sintetizujem (gTTS)...")
-            wav_intro = workdir / "intro.wav"
-            synth_to_wav(INTRO, wav_intro, len(INTRO))
-            intro_parts.append(wav_intro)
-            wav_datum = workdir / "datum.wav"
-            synth_to_wav(serbian_news_date(), wav_datum, len(serbian_news_date()))
-            intro_parts.append(wav_datum)
+            print("Najava: nema intro.mp3 - sintetizujem...")
+            wav = workdir / "intro.wav"
+            synth_to_wav(numbers_to_words(INTRO), wav, len(INTRO))
+            parts.append(wav)
+
+        # datum uvijek sintetizujemo (mijenja se svaki dan)
+        wav_datum = workdir / "datum.wav"
+        synth_to_wav(datum, wav_datum, len(datum))
+        parts.append(wav_datum)
 
         # ---- vijesti ----
-        parts = list(intro_parts)
         for index, text in enumerate(story_items):
             wav = workdir / f"part-{index:03d}.wav"
             synth_to_wav(text, wav, len(text))
@@ -273,9 +340,9 @@ def main():
             wav = workdir / "outro.wav"
             to_wav(OUTRO_FILE, wav)
         else:
-            print("Odjava: nema outro.mp3 - sintetizujem (gTTS)...")
+            print("Odjava: nema outro.mp3 - sintetizujem...")
             wav = workdir / "outro.wav"
-            synth_to_wav(OUTRO, wav, len(OUTRO))
+            synth_to_wav(numbers_to_words(OUTRO), wav, len(OUTRO))
         parts.append(wav)
 
         # ---- pauze i spajanje ----
