@@ -3,12 +3,14 @@ name: Veljo Radio - hourly news
 on:
   schedule:
     - cron: "7 * * * *"
-  workflow_dispatch: {}
+  workflow_dispatch:
   push:
     paths:
       - ".github/workflows/hourly-news.yml"
-      - "news/generate_news.py"
       - "news/build_news.py"
+      - "news/generate_news.py"
+      - "news/intro.mp3"
+      - "news/outro.mp3"
 
 permissions:
   contents: write
@@ -16,6 +18,7 @@ permissions:
 jobs:
   build-news:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -27,14 +30,12 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install ffmpeg and speech tools
+      - name: Install speech and audio tools
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
-          ffmpeg -version | head -n1
-          ffprobe -version | head -n1
           python -m pip install --upgrade pip
-          pip install edge-tts
+          pip install edge-tts gtts
 
       - name: Build Serbian news bulletin
         run: python news/generate_news.py
