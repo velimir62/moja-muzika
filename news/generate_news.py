@@ -1,20 +1,17 @@
 #!/usr/bin/env python3
-"""Veljo Radio - automatske vijesti (zamjena za news/generate_news.py).
+"""Veljo Radio - automatske vijesti.
 
-Sta je ispravljeno u odnosu na staru verziju:
-  * datum je u ispravnom padezu ("dvadeset sedmog decembra dvije hiljade
-    dvadeset seste godine", a ne "prvi januar ... godine");
-  * najava je uvijek "Slusate vijesti na Veljo radiju.", odjava
-    "To su bile vijesti na Veljo radiju.";
-  * svaka recenica se sintetise ZASEBNO (jedan edge-tts poziv po recenici),
-    svaki isjecak se provjeri (trajanje + glasnoca) i po potrebi ponovi;
-  * dijelovi se spajaju najprostijim concat putem, bez audio filtera;
-  * tih ili prekratak fajl se NE moze objaviti - stari news.mp3 ostaje.
+NAJAVA I ODJAVA:
+  1) Ako postoje news/intro.mp3 i news/outro.mp3 (snimak vlasnika radija),
+     koriste se oni kakvi jesu - TTS ih nikad ne dira. 100% pouzdano.
+  2) Ako ne postoje, sintetisu se preko gTTS (lang=hr).
+VIJESTI: naslovi i sazetci iz RTS-a i RTRS-a, kao i do sada (radili su ispravno).
 """
 import html
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.request
@@ -24,17 +21,29 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 FEEDS = [
-    ("Република Српска — РТРС", "https://www.rtrs.tv/vijesti/rss.php"),
-    ("Србија — РТС", "https://www.rts.rs/vesti/rss.html"),
+    ("Republike Srpske", "https://www.rtrs.tv/vijesti/rss.php"),
+    ("Srbije", "https://www.rts.rs/vesti/rss.html"),
 ]
-VOICE = os.environ.get("NEWS_VOICE", "sr-RS-NicholasNeural")
 OUT = Path("news/news.mp3")
+INTRO_FILE = Path("news/intro.mp3")
+OUTRO_FILE = Path("news/outro.mp3")
 MAX_PER_FEED = 4
 
 INTRO = "Slušate vijesti na Veljo radiju."
 OUTRO = "To su bile vijesti na Veljo radiju."
 PAUSE_SECONDS = 0.45
 MIN_MAX_VOLUME_DB = -20.0
+
+
+def ensure_gtts():
+    try:
+        import gtts  # noqa: F401
+    except ImportError:
+        print("gtts nije instaliran - instaliram sam...")
+        subprocess.run(
+            [sys.executable, "-m", "pip", "install", "--quiet", "gtts"],
+            check=True,
+        )
 
 
 def clean(value):
@@ -137,31 +146,44 @@ def sentence(text):
     return text
 
 
+def unique_story(title, summary):
+    if not summary:
+        return sentence(title)
+    summary = summary.strip()
+    if summary.casefold() == title.casefold():
+        return sentence(title)
+    if summary.casefold().startswith(title.casefold()):
+        rest = summary[len(title):].strip(" .,:;-")
+        if len(rest) < 20:
+            return sentence(title)
+    return sentence(title) + " " + sentence(summary[:550])
+
+
 def build_items(sections, errors):
-    items = [INTRO, serbian_news_date()]
+    """Vijesti koje se sintetisu (bez najave i odjave - one su posebno)."""
+    items = []
     for label, stories in sections:
-        items.append(sentence(label))
+        items.append(f"Vijesti iz {label}.")
         for title, summary in stories:
-            items.append(sentence(title))
-            if summary and summary.casefold() != title.casefold():
-                items.append(sentence(summary[:550].strip()))
-    if errors:
-        items.append("Napomena: jedan izvor vijesti trenutno nije dostupan.")
-    items.append(OUTRO)
+            items.append(unique_story(title, summary))
+        items.append(serbian_news_date() if not items else "")
+    # datum ide samo jednom, odmah nakon najave - vratimo ga na pocetak:
     return [item for item in items if item]
 
 
-def make_part(text, index, workdir):
-    mp3 = workdir / f"part-{index:03d}.mp3"
-    wav = workdir / f"part-{index:03d}.wav"
-    minimum = max(0.5, 0.012 * len(text))
+GTTS_CODE = "import sys; from gtts import gTTS; gTTS(text=sys.argv[1], lang='hr', slow=False).save(sys.argv[2])"
+
+
+def synth_to_wav(text, wav, minimum_hint_len):
+    """gTTS -> provjera -> WAV 48 kHz mono."""
+    mp3 = wav.with_suffix(".tts.mp3")
+    minimum = max(0.5, 0.012 * minimum_hint_len)
     last_error = "nepoznato"
     for attempt in range(1, 4):
         try:
             mp3.unlink(missing_ok=True)
             subprocess.run(
-                ["edge-tts", "--voice", VOICE, "--text", text,
-                 "--write-media", str(mp3)],
+                [sys.executable, "-c", GTTS_CODE, text, str(mp3)],
                 check=True, capture_output=True, text=True,
             )
             if not mp3.exists() or mp3.stat().st_size <= 1200:
@@ -175,13 +197,19 @@ def make_part(text, index, workdir):
                 else:
                     run_ffmpeg(["-i", str(mp3), "-ar", "48000", "-ac", "1",
                                 "-c:a", "pcm_s16le", str(wav)])
-                    return wav
-            print(f"dio {index}, pokusaj {attempt}: {last_error}")
+                    return
+            print(f"  pokusaj {attempt}: {last_error}")
         except Exception as exc:
             last_error = str(exc)
-            print(f"dio {index}, pokusaj {attempt}: {last_error}")
+            print(f"  pokusaj {attempt}: {last_error}")
         time.sleep(2 * attempt)
-    raise RuntimeError(f"TTS ne moze napraviti dio {index} ({last_error}): {text[:60]}")
+    raise RuntimeError(f"TTS ne moze napraviti isjecek ({last_error}): {text[:60]}")
+
+
+def to_wav(source, wav):
+    """Bilo koji audio fajl -> WAV 48 kHz mono (za intro/outro od vlasnika)."""
+    run_ffmpeg(["-i", str(source), "-ar", "48000", "-ac", "1",
+                "-c:a", "pcm_s16le", str(wav)])
 
 
 def main():
@@ -196,27 +224,71 @@ def main():
     if not sections:
         raise RuntimeError("Nijedan izvor vijesti nije dostupan: " + "; ".join(errors))
 
-    items = build_items(sections, errors)
-    print(f"Broj dijelova za sintezu: {len(items)}")
+    story_items = []
+    first_section = True
+    for label, stories in sections:
+        story_items.append(f"Vijesti iz {label}.")
+        for title, summary in stories:
+            story_items.append(unique_story(title, summary))
+    if errors:
+        story_items.insert(len(sections[0][1]) + 2,
+                           "Napomena: jedan izvor vijesti trenutno nije dostupan.")
 
     with tempfile.TemporaryDirectory(dir=OUT.parent) as tmp:
         workdir = Path(tmp)
 
+        # ---- najava (tvoj snimak ima prednost) ----
+        intro_parts = []
+        if INTRO_FILE.exists():
+            print(f"Najava: koristim postojeci fajl {INTRO_FILE}")
+            wav = workdir / "intro.wav"
+            to_wav(INTRO_FILE, wav)
+            intro_parts.append(wav)
+            # datum ide kao TTS odmah poslije najave
+            wav_datum = workdir / "datum.wav"
+            print("Datum: sintetizujem (gTTS)...")
+            synth_to_wav(serbian_news_date(), wav_datum, len(serbian_news_date()))
+            intro_parts.append(wav_datum)
+        else:
+            ensure_gtts()
+            print("Najava: nema intro.mp3 - sintetizujem (gTTS)...")
+            wav_intro = workdir / "intro.wav"
+            synth_to_wav(INTRO, wav_intro, len(INTRO))
+            intro_parts.append(wav_intro)
+            wav_datum = workdir / "datum.wav"
+            synth_to_wav(serbian_news_date(), wav_datum, len(serbian_news_date()))
+            intro_parts.append(wav_datum)
+
+        # ---- vijesti ----
+        parts = list(intro_parts)
+        for index, text in enumerate(story_items):
+            wav = workdir / f"part-{index:03d}.wav"
+            synth_to_wav(text, wav, len(text))
+            parts.append(wav)
+            print(f"OK dio {index}: {text[:70]}")
+
+        # ---- odjava ----
+        if OUTRO_FILE.exists():
+            print(f"Odjava: koristim postojeci fajl {OUTRO_FILE}")
+            wav = workdir / "outro.wav"
+            to_wav(OUTRO_FILE, wav)
+        else:
+            print("Odjava: nema outro.mp3 - sintetizujem (gTTS)...")
+            wav = workdir / "outro.wav"
+            synth_to_wav(OUTRO, wav, len(OUTRO))
+        parts.append(wav)
+
+        # ---- pauze i spajanje ----
         silence = workdir / "pauza.wav"
         run_ffmpeg(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono",
                     "-t", str(PAUSE_SECONDS), "-c:a", "pcm_s16le", str(silence)])
 
-        parts = []
-        for index, text in enumerate(items):
-            parts.append(make_part(text, index, workdir))
-            print(f"OK dio {index}: {text[:70]}")
-
-        lista = workdir / "lista.txt"
         lines = []
         for wav in parts:
             lines.append(f"file '{wav.name}'")
             lines.append(f"file '{silence.name}'")
         lines.pop()
+        lista = workdir / "lista.txt"
         lista.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
         final = workdir / "news-final.mp3"
