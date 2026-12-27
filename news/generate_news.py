@@ -8,11 +8,13 @@ ministarstava. Sajt je objavljen pod licencom CC BY-NC-ND 3.0 Srbija:
   * AUTORSTVO - buletin izgovara "Izvor: Vlada Republike Srbije."
 
 ISPRAVKE u ovoj verziji:
+  * REZERVNO CITANJE FEEDA: feed na srbija.gov.rs ima djelimicno
+    neispravan XML ("mismatched tag") - ako uredni XML citac padne,
+    vijesti se izvuku iz sirovog teksta (regex) i build nastavlja;
   * "Vijesti iz Vlade Republike Srbije" (genitiv, bilo je "iz Vlada");
   * uz datum ide i vrijeme emitovanja: "Tačno je jedan sat / dva sata /
     pet sati", u ponoć "Tačno je ponoć";
-  * ujednačena ijekavica u brojevima (dvije hiljade, dvjesto, tristo),
-    kao u najavi "Slušate vijesti na Veljo radiju".
+  * ujednačena ijekavica u brojevima (dvije hiljade, dvjesto, tristo).
 
 GLAS: gTTS, identično dogovorenoj verziji:
   * ćirilica -> latinica prije sinteze;
@@ -201,10 +203,8 @@ def tag_text(node, names):
     return ""
 
 
-def read_feed(label, url):
-    request = urllib.request.Request(url, headers={"User-Agent": "VeljoRadioNews/5.1"})
-    with urllib.request.urlopen(request, timeout=25) as response:
-        root = ET.fromstring(response.read())
+def parse_xml(raw, label):
+    root = ET.fromstring(raw)
     items = root.findall(".//item")
     if not items:
         items = root.findall(".//{*}entry")
@@ -216,6 +216,46 @@ def read_feed(label, url):
             stories.append((title, summary))
         if len(stories) >= MAX_PER_FEED:
             break
+    return stories
+
+
+def parse_raw_text(raw, label):
+    """Rezerva za feed ciji XML nije savrsen (mismatched tag itd.)."""
+    text = raw.decode("utf-8", "ignore")
+    blocks = re.findall(r"<item>(.*?)</item>", text, re.S | re.I)
+    if not blocks:
+        blocks = re.findall(r"<entry>(.*?)</entry>", text, re.S | re.I)
+
+    def raw_tag(block, name):
+        found = re.search(rf"<{name}[^>]*>(.*?)</{name}>", block, re.S | re.I)
+        return clean(found.group(1)) if found else ""
+
+    stories = []
+    for block in blocks:
+        title = raw_tag(block, "title")
+        summary = raw_tag(block, "description") or raw_tag(block, "summary")
+        if title:
+            stories.append((title, summary))
+        if len(stories) >= MAX_PER_FEED:
+            break
+    return stories
+
+
+def read_feed(label, url):
+    request = urllib.request.Request(url, headers={"User-Agent": "VeljoRadioNews/5.2"})
+    with urllib.request.urlopen(request, timeout=25) as response:
+        raw = response.read()
+
+    # 1. pokusaj urednim XML citacem
+    try:
+        stories = parse_xml(raw, label)
+        if stories:
+            return label, stories
+    except ET.ParseError as exc:
+        print(f"XML citac pao ({exc}) - koristim rezervno citanje...")
+
+    # 2. rezerva: izvuci vijesti iz sirovog teksta
+    stories = parse_raw_text(raw, label)
     if not stories:
         raise RuntimeError(f"Nema vijesti u izvoru: {label}")
     return label, stories
