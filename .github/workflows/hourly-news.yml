@@ -11,7 +11,7 @@ on:
       - "news/generate_news.py"
       - "news/intro.mp3"
       - "news/outro.mp3"
-
+      - "news/generate_news_n1.py"
 permissions:
   contents: write
 
