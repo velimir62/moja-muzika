@@ -107,7 +107,7 @@ input {
   <h1>🎵 Veljo Radio</h1>
   <p class="subtitle">Tvoja muzika — radio bez kraja</p>
   <div id="nowPlaying">Učitavam radio...</div>
-  <audio id="audio" controls preload="none"></audio>
+  <audio id="audio" controls preload="auto" playsinline webkit-playsinline></audio>
 
   <div class="controls">
     <button id="previous">⏮ Prethodna</button>
@@ -139,7 +139,7 @@ input {
 
 const OWNER = "velimir62";
 const REPO = "moja-muzika";
-const BRANCH = "40ef727e4eb93f9ce26521807134fc29c254c536";
+const ARCHIVE = "40ef727e4eb93f9ce26521807134fc29c254c536";
 
 const audio = document.getElementById("audio");
 const status = document.getElementById("status");
@@ -175,6 +175,19 @@ function encodeGitHubPath(path) {
   return path.split("/").map(part =>
     encodeURIComponent(part).replace(/%2C/gi, ",")
   ).join("/");
+}
+
+// jsDelivr CDN: salje ispravan Content-Type (audio/mpeg) i podrzava range
+// zahtjeve - sto iPhone/Safari trazi. raw.githubusercontent.com to ne radi
+// pouzdano, pa je zato zadrzan samo kao rezerva.
+function cdnUrl(ref, path) {
+  return "https://cdn.jsdelivr.net/gh/" + OWNER + "/" + REPO +
+    "@" + ref + "/" + encodeGitHubPath(path);
+}
+
+function rawUrl(ref, path) {
+  return "https://raw.githubusercontent.com/" + OWNER + "/" + REPO +
+    "/" + ref + "/" + encodeGitHubPath(path);
 }
 
 function titleOf(track) {
@@ -213,7 +226,7 @@ function renderLikeState() {
   const liked = Boolean(getMyLikes()[selectedLikeKey]);
   likeButton.classList.toggle("liked", liked);
   likeButton.setAttribute("aria-pressed", String(liked));
-  likeButton.textContent = liked ? "💚 Već si lajkova" : "👍 Sviđa mi se";
+  likeButton.textContent = liked ? "💚 Već si lajkovao" : "👍 Sviđa mi se";
   likeCount.textContent = "Ukupno lajkova: " + sharedLikeCount;
 }
 
@@ -274,7 +287,7 @@ async function loadTracks() {
     );
     const archiveCommitResponse = await fetch(
       "https://api.github.com/repos/" + OWNER + "/" + REPO +
-        "/commits/40ef727e4eb93f9ce26521807134fc29c254c536",
+        "/commits/" + ARCHIVE,
       { headers, cache: "no-store" }
     );
 
@@ -343,26 +356,23 @@ async function loadTracks() {
     const adFile = currentFiles.find(file =>
       file.path.split("/").pop().toLocaleLowerCase() === "m.mp3"
     );
-    adUrl = adFile && adFile.size > 1000
-      ? "https://raw.githubusercontent.com/" + OWNER + "/" + REPO +
-        "/master/" + encodeGitHubPath(adFile.path)
-      : "";
+    adUrl = adFile && adFile.size > 1000 ? cdnUrl("master", adFile.path) : "";
 
     const replacementTracks = [
       {
         // Koristi vraćeni puni MP3 direktno sa glavne grane za pjesmu 019.
         name: "019 Ту је сада једна екипа.mp3",
         path: "Ту је сада једна екипа,.mp3",
-        url: "https://raw.githubusercontent.com/" + OWNER + "/" + REPO +
-          "/master/" + encodeGitHubPath("019 Ту је сада једна екипа.mp3"),
+        url: cdnUrl("master", "019 Ту је сада једна екипа.mp3"),
+        fallbackUrl: rawUrl("master", "019 Ту је сада једна екипа.mp3"),
         available: true,
         order: "019"
       },
       {
         name: "023 lj.mp3",
         path: "lj.mp3",
-        url: "https://raw.githubusercontent.com/" + OWNER + "/" + REPO +
-          "/40ef727e4eb93f9ce26521807134fc29c254c536/" + encodeGitHubPath("lj.mp3"),
+        url: cdnUrl(ARCHIVE, "lj.mp3"),
+        fallbackUrl: rawUrl(ARCHIVE, "lj.mp3"),
         available: true,
         order: "023"
       },
@@ -370,8 +380,8 @@ async function loadTracks() {
         // Jedna stavka za broj 112: prikazuj željeni naziv, a pusti postojeći snimak.
         name: "112 ми.mp3",
         path: "121 ми.mp3",
-        url: "https://raw.githubusercontent.com/" + OWNER + "/" + REPO +
-          "/master/" + encodeGitHubPath("121 ми.mp3"),
+        url: cdnUrl("master", "121 ми.mp3"),
+        fallbackUrl: rawUrl("master", "121 ми.mp3"),
         available: true,
         order: "112"
       }
@@ -389,24 +399,23 @@ async function loadTracks() {
         name !== "lj.mp3" &&
         name !== "121 ми.mp3";
     }).map(file => {
-      // Svaka pjesma dobija i rezervni URL iz arhive, ne samo prazne datoteke.
+      // Glavni izvor je jsDelivr CDN (radi na iPhoneu), rezerva je raw GitHub.
       const archiveMatch = findArchiveMatch(file);
-      const source = file.size > 1000 ? file : archiveMatch;
-      const archiveUrl = archiveMatch
-        ? "https://raw.githubusercontent.com/" + OWNER + "/" + REPO +
-          "/40ef727e4eb93f9ce26521807134fc29c254c536/" +
-          encodeGitHubPath(archiveMatch.path)
-        : "";
-      const currentUrl = source ? "https://raw.githubusercontent.com/" +
-        OWNER + "/" + REPO + "/" +
-        (file.size > 1000 ? "master" : "40ef727e4eb93f9ce26521807134fc29c254c536") + "/" +
-        encodeGitHubPath(source.path) : "";
+      let ref = "";
+      let sourcePath = "";
+      if (file.size > 1000) {
+        ref = "master";
+        sourcePath = file.path;
+      } else if (archiveMatch) {
+        ref = ARCHIVE;
+        sourcePath = archiveMatch.path;
+      }
       return {
         name: file.path.split("/").pop(),
         path: file.path,
-        url: currentUrl,
-        fallbackUrl: archiveUrl && archiveUrl !== currentUrl ? archiveUrl : "",
-        available: Boolean(source),
+        url: sourcePath ? cdnUrl(ref, sourcePath) : "",
+        fallbackUrl: sourcePath ? rawUrl(ref, sourcePath) : "",
+        available: Boolean(sourcePath),
         order: (file.path.match(/^(\d{3})\s/) || [null, "999"])[1]
       };
     }).concat(replacementTracks).sort((a, b) => {
@@ -434,40 +443,54 @@ async function loadTracks() {
     nowPlaying.textContent = "Lista pjesama nije učitana.";
   }
 }
+
+// VAZNO za iPhone/iOS: play() se poziva ODMAH, unutar istog klika.
+// iOS ne ucitava zvuk unaprijed (preload se ignorise), pa se "canplay"
+// cesto nikad ne dogodi - stara verzija je cekala 20 s i javljala gresku.
 async function loadAndPlayUrl(url, track) {
   audio.pause();
   audio.removeAttribute("src");
   audio.load();
+  audio.src = url;
 
-  await new Promise((resolve, reject) => {
-    let finished = false;
+  return new Promise((resolve, reject) => {
+    let settled = false;
     const timer = setTimeout(() => finish(reject, new Error(
       "Učitavanje traje predugo: " + track.path
-    )), 20000);
+    )), 30000);
 
     function cleanup() {
       clearTimeout(timer);
-      audio.removeEventListener("canplay", onReady);
       audio.removeEventListener("error", onError);
     }
     function finish(callback, value) {
-      if (finished) return;
-      finished = true;
+      if (settled) return;
+      settled = true;
       cleanup();
       callback(value);
     }
-    function onReady() { finish(resolve); }
     function onError() {
       finish(reject, new Error("MP3 nije dostupan ili nije podržan: " + track.path));
     }
 
-    audio.addEventListener("canplay", onReady);
     audio.addEventListener("error", onError);
-    audio.src = url;
-    audio.load();
-  });
 
-  await audio.play();
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.then === "function") {
+      playPromise.then(() => finish(resolve)).catch(error => {
+        if (error && error.name === "NotAllowedError") {
+          finish(reject, new Error("Dodirni „Pusti“ da bi zvuk krenuo (iPhone traži dodir)."));
+        } else {
+          finish(reject, new Error(
+            "MP3 nije dostupan ili nije podržan (" + (error && error.name) + "): " + track.path
+          ));
+        }
+      });
+    } else {
+      // stariji Safari bez play() Promise-a
+      audio.addEventListener("playing", () => finish(resolve), { once: true });
+    }
+  });
 }
 
 async function playTrack(index) {
@@ -501,7 +524,7 @@ async function playTrack(index) {
     say("Sada svira: " + track.name);
     playButton.textContent = "⏸ Pauza";
   } catch (firstError) {
-    // Ako trenutni MP3 ne može da se učita, automatski pokušaj arhivsku kopiju.
+    // Ako glavni CDN link ne radi, automatski pokušaj raw GitHub kopiju.
     if (track.fallbackUrl && track.fallbackUrl !== track.url) {
       try {
         say("Glavni snimak ne radi; pokušavam rezervnu kopiju za: " + track.name);
