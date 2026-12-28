@@ -49,9 +49,10 @@ button {
   background: #30415e; color: white; font-size: 15px;
   cursor: pointer;
 }
-#playPause, #shuffle.active {
+#playPause, #newsButton, #shuffle.active {
   background: #1db954; color: #071b0e;
 }
+#newsButton { font-weight: bold; }
 input {
   width: 100%; padding: 13px; margin: 10px 0;
   border: 1px solid #465777; border-radius: 10px;
@@ -113,6 +114,7 @@ input {
     <button id="previous">⏮ Prethodna</button>
     <button id="playPause">▶ Pusti</button>
     <button id="next">Sljedeća ⏭</button>
+    <button id="newsButton">📻 Vijesti</button>
     <button id="shuffle" aria-pressed="false">🔀 Nasumično: NE</button>
   </div>
 
@@ -166,6 +168,11 @@ let adUrl = "";
 let isPlayingAd = false;
 let completedSongsSinceAd = 0;
 
+// --- Vijesti (news/news.mp3) ---
+let isPlayingNews = false;
+let newsPlayedHour = "";     // npr. "2026-12-28-22" - da se u istom satu ne puste dvaput
+let resumeAfterNews = -1;    // pjesma koju treba nastaviti poslije rucnog vijesti
+
 function say(text) {
   status.textContent = text;
 }
@@ -188,6 +195,25 @@ function cdnUrl(ref, path) {
 function rawUrl(ref, path) {
   return "https://raw.githubusercontent.com/" + OWNER + "/" + REPO +
     "/" + ref + "/" + encodeGitHubPath(path);
+}
+
+// Vijesti se mijenjaju svaki sat, a jsDelivr kesira granu "master" do 12 sati.
+// Zato vijesti idu direktno sa raw GitHub-a, uz "?t=" da browser ne kesira.
+function newsUrl() {
+  return rawUrl("master", "news/news.mp3") + "?t=" + Date.now();
+}
+
+function currentHourKey() {
+  const d = new Date();
+  return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate() +
+    "-" + d.getHours();
+}
+
+// Automatski: vijesti se prave svakog sata u :07 i objave za 2-3 minute,
+// pa ih pustamo od 10. minute nadalje - jednom u svakom satu.
+function newsDueNow() {
+  if (new Date().getMinutes() < 10) return false;
+  return newsPlayedHour !== currentHourKey();
 }
 
 function titleOf(track) {
@@ -258,7 +284,7 @@ function renderTracks() {
     const button = document.createElement("button");
 
     button.className =
-      "track" + (index === currentIndex ? " current" : "");
+      "track" + (index === currentIndex && !isPlayingNews ? " current" : "");
     button.textContent = (track.available ? "🎵 " : "⚠️ ") + titleOf(track) + (track.available ? "" : " (snimak nedostaje)");
     button.title = track.path;
     button.addEventListener("click", () => playTrack(index));
@@ -320,10 +346,10 @@ async function loadTracks() {
     }
 
     const currentFiles = currentData.tree.filter(file =>
-      file.type === "blob" && /\.mp3$/i.test(file.path)
+      file.type === "blob" && /\.mp3$/i.test(file.path) && !file.path.startsWith("news/")
     );
     const archivedFiles = archiveData.tree.filter(file =>
-      file.type === "blob" && /\.mp3$/i.test(file.path) && file.size > 1000
+      file.type === "blob" && /\.mp3$/i.test(file.path) && file.size > 1000 && !file.path.startsWith("news/")
     );
 
     function cleanTitle(path, archived = false) {
@@ -435,7 +461,8 @@ async function loadTracks() {
     const playable = tracks.filter(track => track.available).length;
     say("Dostupno pjesama: " + playable + " od " + tracks.length +
       (adUrl ? ". Reklama m.mp3 nakon svake 2 završene pjesme." :
-      ". Upozorenje: m.mp3 reklama nije pronađena ili je prazna."));
+      ". Upozorenje: m.mp3 reklama nije pronađena ili je prazna.") +
+      " Vijesti: dugme 📻 ili automatski od 10. minute svakog sata.");
     nowPlaying.textContent = "Izaberi pjesmu sa liste.";
   } catch (error) {
     console.error(error);
@@ -493,10 +520,50 @@ async function loadAndPlayUrl(url, track) {
   });
 }
 
+// --- VIJESTI ---
+// manual = true kad korisnik klikne dugme; tada pamtimo sta je sviralo pa
+// nastavljamo tu pjesmu poslije vijesti.
+async function playNews(manual) {
+  if (busy) return;
+
+  const interrupted = (!isPlayingNews && !audio.paused && currentIndex >= 0)
+    ? currentIndex : -1;
+  resumeAfterNews = manual ? interrupted : -1;
+
+  isPlayingAd = false;
+  isPlayingNews = true;
+  newsPlayedHour = currentHourKey();
+  busy = true;
+
+  audio.pause();
+  audio.removeAttribute("src");
+  audio.load();
+
+  nowPlaying.textContent = "📻 Vijesti";
+  renderTracks();
+  playButton.textContent = "▶ Pusti";
+  say("📻 Učitavam vijesti...");
+
+  try {
+    await loadAndPlayUrl(newsUrl(), { path: "news/news.mp3", name: "Vijesti" });
+    say("📻 Slušate vijesti na Veljo radiju.");
+    playButton.textContent = "⏸ Pauza";
+  } catch (firstError) {
+    console.error(firstError);
+    isPlayingNews = false;
+    say("Vijesti nisu dostupne: " + firstError.message);
+    busy = false;
+    if (interrupted >= 0) playTrack(interrupted);
+  } finally {
+    busy = false;
+  }
+}
+
 async function playTrack(index) {
   if (busy || !tracks.length) return;
 
   isPlayingAd = false;
+  isPlayingNews = false;
   busy = true;
   currentIndex = (index + tracks.length) % tracks.length;
   const track = tracks[currentIndex];
@@ -558,6 +625,7 @@ async function playAdvertisement() {
   }
 
   isPlayingAd = true;
+  isPlayingNews = false;
   audio.pause();
   audio.removeAttribute("src");
   audio.load();
@@ -603,6 +671,15 @@ async function playAdvertisement() {
 function nextTrack() {
   if (!tracks.length || busy) return;
   isPlayingAd = false;
+
+  // Automatske vijesti: jednom u satu, od 10. minute.
+  if (newsDueNow()) {
+    say("📻 Vrijeme je za vijesti.");
+    playNews(false);
+    return;
+  }
+
+  isPlayingNews = false;
 
   const playableIndexes = tracks
     .map((track, index) => track.available ? index : -1)
@@ -654,18 +731,28 @@ playButton.addEventListener("click", async () => {
   }
 
   if (audio.paused) {
-    if (currentIndex < 0 || !audio.src) {
-      playTrack(0);
-    } else {
+    // Ako vec ima ucitan snimak (pjesma ili vijesti) - samo nastavi.
+    if (audio.src) {
       try {
         await audio.play();
       } catch (error) {
         say("Reprodukcija nije uspjela: " + error.message);
       }
+      return;
+    }
+    // Prvi klik: ako su vijesti na redu, kreni od vijesti.
+    if (newsDueNow()) {
+      playNews(false);
+    } else {
+      playTrack(0);
     }
   } else {
     audio.pause();
   }
+});
+
+document.getElementById("newsButton").addEventListener("click", () => {
+  playNews(true);
 });
 
 document.getElementById("next").addEventListener("click", nextTrack);
@@ -709,6 +796,21 @@ likeButton.addEventListener("click", async () => {
 search.addEventListener("input", renderTracks);
 
 audio.addEventListener("ended", () => {
+  // Vijesti su gotove.
+  if (isPlayingNews) {
+    isPlayingNews = false;
+    const resume = resumeAfterNews;
+    resumeAfterNews = -1;
+    if (resume >= 0 && tracks[resume] && tracks[resume].available) {
+      say("Vijesti završene; nastavljamo pjesmu.");
+      playTrack(resume);
+    } else {
+      say("Vijesti završene; nastavljamo radio.");
+      nextTrack();
+    }
+    return;
+  }
+
   if (isPlayingAd) {
     isPlayingAd = false;
     say("Reklama završena; nastavljam sljedeću pjesmu.");
@@ -737,6 +839,10 @@ audio.addEventListener("pause", () => {
 // Namjerno ne preskače automatski neispravnu datoteku.
 // Prikazuje grešku umjesto vrćenja kroz cijelu listu.
 audio.addEventListener("error", () => {
+  if (isPlayingNews) {
+    say("Greška zvuka kod vijesti: news/news.mp3");
+    return;
+  }
   if (currentIndex >= 0) {
     say("Greška zvuka. Provjeri MP3 link za: " +
       tracks[currentIndex].path);
