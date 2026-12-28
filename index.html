@@ -213,7 +213,7 @@ function renderLikeState() {
   const liked = Boolean(getMyLikes()[selectedLikeKey]);
   likeButton.classList.toggle("liked", liked);
   likeButton.setAttribute("aria-pressed", String(liked));
-  likeButton.textContent = liked ? "💚 Već si lajkovao" : "👍 Sviđa mi se";
+  likeButton.textContent = liked ? "💚 Već si lajkova" : "👍 Sviđa mi se";
   likeCount.textContent = "Ukupno lajkova: " + sharedLikeCount;
 }
 
@@ -269,7 +269,7 @@ async function loadTracks() {
     // Git Trees API traži SHA stabala, a ne SHA commita.
     // Prvo učitajmo commit-e, pa iz njih stvarne tree SHA vrijednosti.
     const currentCommitResponse = await fetch(
-      https://api.github.com/repos/${OWNER}/${REPO}/commits/master,
+      "https://api.github.com/repos/" + OWNER + "/" + REPO + "/commits/master",
       { headers, cache: "no-store" }
     );
     const archiveCommitResponse = await fetch(
@@ -287,9 +287,11 @@ async function loadTracks() {
       currentCommitResponse.json(), archiveCommitResponse.json()
     ]);
     const [currentResponse, archiveResponse] = await Promise.all([
-      fetch(https://api.github.com/repos/${OWNER}/${REPO}/git/trees/${currentCommit.commit.tree.sha}?recursive=1,
+      fetch("https://api.github.com/repos/" + OWNER + "/" + REPO +
+        "/git/trees/" + currentCommit.commit.tree.sha + "?recursive=1",
         { headers, cache: "no-store" }),
-      fetch(https://api.github.com/repos/${OWNER}/${REPO}/git/trees/${archiveCommit.commit.tree.sha}?recursive=1,
+      fetch("https://api.github.com/repos/" + OWNER + "/" + REPO +
+        "/git/trees/" + archiveCommit.commit.tree.sha + "?recursive=1",
         { headers, cache: "no-store" })
     ]);
 
