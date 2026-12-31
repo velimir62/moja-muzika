@@ -7,6 +7,7 @@ import json
 import re
 import subprocess
 import tempfile
+import unicodedata
 import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime
@@ -36,6 +37,88 @@ MONTHS = [
     "maja", "juna", "jula", "avgusta",
     "septembra", "oktobra", "novembra", "decembra",
 ]
+# Uz broj: "1. januara" -> "prvog januara" (genitiv, muški rod)
+MONTHS_SET = set(MONTHS)
+
+
+# Skraćenice: pišu se slovo po slovo (razdvojeno razmacima da ih glas
+# izgovori kao slova, a ne kao jednu nerazumljivu riječ).
+ABBREVIATIONS = {
+    "MUP": "M U P",
+    "SAD": "S A D",
+    "EU": "E U",
+    "UN": "U N",
+    "SNSD": "S N S D",
+    "SNS": "S N S",
+    "SDA": "S D A",
+    "HDZ": "H D Z",
+    "DSS": "D S S",
+    "SDP": "S D P",
+    "UKP": "U K P",
+    "GSP": "G S P",
+    "BIA": "B I A",
+    "VBA": "V B A",
+    "SZO": "S Z O",
+    "MMF": "M M F",
+    "EPS": "E P S",
+    "RTS": "R T S",
+    "RTRS": "R T R S",
+    "FBI": "F B I",
+    "CIA": "C I A",
+    "BBC": "B B C",
+    "CNN": "C N N",
+    "SBB": "S B B",
+    "NIS": "N I S",
+    "N1": "N jedan",
+    "BiH": "Bosna i Hercegovina",
+    "FBiH": "Federacija Bosne i Hercegovine",
+    "RS": "Republika Srpska",
+    "RH": "Republika Hrvatska",
+    "CG": "Crna Gora",
+    "SFRJ": "S F R J",
+    "JNA": "J N A",
+    "KFOR": "Kfor",
+    "EUprava": "E uprava",
+}
+
+# Strana imena i nazivi kako ih srpski glas pravilno čita.
+FOREIGN_NAMES = {
+    "Trump": "Tramp",
+    "Biden": "Bajden",
+    "Zelensky": "Zelenski",
+    "Zelenskyy": "Zelenski",
+    "Macron": "Makron",
+    "Scholz": "Šolc",
+    "Starmer": "Starmer",
+    "Netanyahu": "Netanjahu",
+    "Hezbollah": "Hezbolah",
+    "Hamas": "Hamas",
+    "Musk": "Mask",
+    "Xi Jinping": "Si Đinping",
+    "Venezuela": "Venecuela",
+    "Maduro": "Maduro",
+    "Kremlin": "Kremlj",
+    "White House": "Bijela kuća",
+    "Pentagon": "Pentagon",
+    "NATO": "Nato",
+    "UNESCO": "Unesko",
+    "UNICEF": "Unicef",
+    "FIFA": "Fifa",
+    "UEFA": "Uefa",
+    "OSCE": "OEBS",
+    "COVID": "Kovid",
+    "NASA": "Nasa",
+    "OPEC": "Opek",
+}
+
+# Skraćenice koje SE izgovaraju kao riječ - ne razdvajati na slova.
+READ_AS_WORD = {
+    "NATO", "UNESCO", "UNICEF", "FIFA", "UEFA", "OEBS", "OSCE",
+    "NASA", "OPEC", "COVID", "AIDS", "SIM", "VIP", "DHL", "IBM",
+    "IKEA", "LEGO", "SBB", "KFOR", "EBRD", "ETIHAD",
+}
+
+_ACRONYM_RE = re.compile(r"\u0410?([A-Z\u010c\u0106\u0160\u0110\u017d]{2,5})(?![\w\u010c\u0106\u0160\u0110\u017d\u010d\u0107\u0161\u0111\u017e])")
 
 
 # Cyrillic to Latin
@@ -152,8 +235,64 @@ def _ordinal(n, ending="i"):
     return stem + ending
 
 
+def expand_abbreviations(text):
+    # Tačne zamjene iz rječnika (razmak oko ključa, da se ne dira riječ sredine).
+    for key, value in ABBREVIATIONS.items():
+        pattern = r"(?<!\w)" + re.escape(key) + r"(?!\w)"
+        text = re.sub(pattern, value, text)
+
+    # Strana imena i nazivi.
+    for key, value in FOREIGN_NAMES.items():
+        pattern = r"(?<!\w)" + re.escape(key) + r"(?!\w)"
+        text = re.sub(pattern, value, text)
+
+    # Nepoznate skraćenice (2-5 velikih slova) - izgovori ih kao slova.
+    def spell_acronym(match):
+        token = match.group(1)
+        if token in READ_AS_WORD:
+            return token
+        return " ".join(token)
+
+    return _ACRONYM_RE.sub(spell_acronym, text)
+
+
+_TIME_RE = re.compile(r"(?<!\d)(\d{1,2}):(\d{2})(?!\d)")
+
+
+def time_to_words(text):
+    def replace(match):
+        hours, minutes = int(match.group(1)), int(match.group(2))
+        if hours > 23 or minutes > 59:
+            return match.group(0)
+
+        hour_part = ""
+        if hours:
+            hour_word = _cardinal(hours, "m")
+            if hours == 1:
+                hour_part = hour_word + " sat"
+            elif 2 <= hours % 10 <= 4 and not 12 <= hours % 100 <= 14:
+                hour_part = hour_word + " sata"
+            else:
+                hour_part = hour_word + " sati"
+
+        min_part = ""
+        if minutes:
+            min_word = _cardinal(minutes, "m")
+            min_part = min_word + (" minut" if minutes == 1 else " minuta")
+
+        if hours and minutes:
+            return "u " + hour_part + " i " + min_part
+        if hours:
+            return "u " + hour_part
+        if minutes:
+            return "u " + min_part + " poslije ponoći"
+        return "u ponoć"
+
+    return _TIME_RE.sub(replace, text)
+
+
 _NUMBER_RE = re.compile(
-    r"(?<![A-Za-zČĆŠĐŽčćšđž\d.,])"
+    r"(?<![A-Za-zČĆŠĐŽčćšđž\d.,:])"
     r"(\d{1,3}(?:\.\d{3})+|\d+)"
     r"(\.?)(\s*)([A-Za-zČĆŠĐŽčćšđž]*)"
 )
@@ -163,7 +302,14 @@ def numbers_to_words(text):
     def replace(match):
         number, dot, space, following = match.groups()
         rest = match.string[match.end(0):]
-        if rest[:1].isdigit() or (rest[:1] == "," and rest[1:2].isdigit()):
+        # Ne diraj vrijeme (00:01), decimale (15.9; 3,5) ni dijelove većih brojeva.
+        if rest[:1] == ":":
+            return match.group(0)
+        if rest[:1] == "," and rest[1:2].isdigit():
+            return match.group(0)
+        if rest[:1] == "." and rest[1:2].isdigit():
+            return match.group(0)
+        if rest[:1].isdigit():
             return match.group(0)
         digits = number.replace(".", "")
         if not digits.isdigit():
@@ -173,8 +319,10 @@ def numbers_to_words(text):
             return match.group(0)
 
         word = following.lower()
-        if word.endswith("a"):
-            gender = "f"
+        if word in MONTHS_SET:
+            gender = "m"     # "1. januara" -> "prvog januara"
+        elif word.endswith("a"):
+            gender = "f"     # "21. žrtva" -> "dvadeset prva žrtva"
         elif word.endswith(("o", "e")):
             gender = "n"
         else:
@@ -186,7 +334,10 @@ def numbers_to_words(text):
                 "" if tail == 0 else " " + _ordinal(tail, "e")
             )
         elif dot and 1 <= value <= 31:
-            spoken = _ordinal(value, {"m": "i", "f": "a", "n": "o"}[gender])
+            if word in MONTHS_SET:
+                spoken = _ordinal(value, "og")
+            else:
+                spoken = _ordinal(value, {"m": "i", "f": "a", "n": "o"}[gender])
         else:
             spoken = _cardinal(value, gender)
         return spoken + space + following
@@ -212,13 +363,41 @@ def broadcast_date():
     )
 
 
+# Engleski naslovi (N1 ih ponekad ubaci) ne mogu se čitati srpskim glasom.
+_EN_STOPWORDS = {
+    "the", "and", "of", "to", "in", "on", "for", "with", "new", "says",
+    "say", "after", "over", "from", "by", "at", "is", "are", "was", "were",
+    "will", "has", "have", "its", "his", "her", "their", "not", "but",
+    "deal", "sign", "signed", "year", "years", "this", "that", "as",
+}
+
+
+def looks_english(text):
+    words = re.findall(r"[A-Za-z']+", text.casefold())
+    if not words:
+        return False
+    hits = sum(1 for w in words if w in _EN_STOPWORDS)
+    return hits >= 2
+
+
 def clean_text(text):
     text = html.unescape(text or "")
     text = re.sub(r"<[^>]+>", " ", text)
+    text = re.sub(r"https?://\S+", " ", text)
+    text = re.sub(r"#\w+", " ", text)
+    # Slova iz feeda su često razložena (c + akcenat umjesto ć) - sastavi ih.
+    text = unicodedata.normalize("NFC", text)
+    text = re.sub(r"[\u0300-\u036f]", "", text)
     text = cyr_to_lat(text)
+    text = expand_abbreviations(text)
+    text = time_to_words(text)
     text = numbers_to_words(text)
     text = re.sub(r"\[[^\]]*\]", " ", text)
     text = re.sub(r"\((?:video|foto|foto/video)\)", " ", text, flags=re.I)
+    text = text.replace("\u201c", " ").replace("\u201d", " ")
+    text = text.replace("\u201e", " ").replace("\u201f", " ")
+    text = text.replace('"', " ").replace("\u2019", "'").replace("\u2018", "'")
+    text = text.replace(" - ", ", ")
     text = re.sub(r"\s+", " ", text).strip()
     text = re.sub(r"\s+([.,;:!?])", r"\1", text)
     if text and not text.endswith((".", "!", "?")):
@@ -280,7 +459,7 @@ def to_wav(source, output):
 def fetch_feed():
     request = urllib.request.Request(
         FEED_URL,
-        headers={"User-Agent": "VeljoRadioNews/7.1"},
+        headers={"User-Agent": "VeljoRadioNews/7.3"},
     )
     with urllib.request.urlopen(request, timeout=30) as response:
         return response.read()
@@ -346,18 +525,31 @@ def get_new_headlines():
     entries = extract_news(fetch_feed())
     seen = load_seen()
     seen_set = set(seen)
-    new_entries = [entry for entry in entries if entry["id"] not in seen_set]
-    selected = new_entries[:MAX_HEADLINES]
-    return selected, seen
+
+    new_entries = []
+    skipped = []
+    for entry in entries:
+        if entry["id"] in seen_set:
+            continue
+        if looks_english(entry["title"]):
+            skipped.append(entry)
+            continue
+        new_entries.append(entry)
+        if len(new_entries) >= MAX_HEADLINES:
+            break
+
+    for entry in skipped:
+        print(f"Preskačem (engleski): {entry['title']}")
+    return new_entries, seen, skipped
 
 
 def main():
-    headlines, seen = get_new_headlines()
+    headlines, seen, skipped = get_new_headlines()
 
     if not headlines:
         # Nema novih vijesti: postojeći news.mp3 ostaje nepromijenjen.
-        print("Nema novih vijesti; news.mp3 ostaje."
-        )
+        print("Nema novih vijesti; news.mp3 ostaje.")
+        save_seen(seen + [item["id"] for item in skipped])
         return
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
@@ -436,7 +628,8 @@ def main():
         temp_copy.write_bytes(final.read_bytes())
         temp_copy.replace(OUT)
 
-    save_seen(seen + [item["id"] for item in headlines])
+    save_seen(seen + [item["id"] for item in headlines]
+              + [item["id"] for item in skipped])
     print(f"Uspješno napravljene vijesti: {OUT} ({OUT.stat().st_size} bajtova)")
     for item in headlines:
         print(f"- {clean_text(item['title'])}")
