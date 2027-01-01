@@ -5,8 +5,70 @@
 <meta name="msvalidate.01" content="0F3EA807408C13713C21535AC8D3D91C" />
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>🎵 Veljo Radio — Tvoja muzika</title>
-<meta name="robots" content="index, follow">
+<title>Veljo Radio - Tvoja muzika</title>
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="application-name" content="Veljo Radio">
+<meta name="theme-color" content="#101426">
+<meta name="description" content="Veljo Radio - slušaj i biraj pjesme sa kompletne liste. Reklama poslije svake dvije pjesme. Vijesti svakog sata.">
+<meta name="keywords" content="Veljo Radio, arhiva pjesama, Veljo muzika, domaća muzika, pjesme">
+<link rel="canonical" href="https://velimir62.github.io/moja-muzika/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Veljo Radio">
+<meta property="og:locale" content="sr_RS">
+<meta property="og:title" content="Veljo Radio - Tvoja muzika">
+<meta property="og:description" content="Arhiva pjesama Veljo Radio. Pregledaj i slušaj domaću muziku, pronađi pjesme i uključi zajednički radio uživo.">
+<meta property="og:url" content="https://velimir62.github.io/moja-muzika/">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Veljo Radio - Tvoja muzika">
+<meta name="twitter:description" content="Arhiva pjesama Veljo Radio. Pregledaj i slušaj domaću muziku, pronađi pjesme i uključi zajednički radio uživo.">
+
+<!--
+  STRUKTURIRANI PODACI
+  Ako NE uploaduješ logo.png u korijen repozitorijuma, obriši linije
+  "logo" i "image" u oba bloka ispod (i u RadioStation i u Organization).
+  Ako imaš Facebook / YouTube stranicu, dopiši adrese u "sameAs".
+-->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://velimir62.github.io/moja-muzika/#website",
+      "name": "Veljo Radio",
+      "alternateName": "Veljo Radio - Tvoja muzika",
+      "url": "https://velimir62.github.io/moja-muzika/",
+      "description": "Arhiva pjesama Veljo Radio. Pregledaj i slušaj domaću muziku, pronađi pjesme i uključi zajednički radio uživo.",
+      "inLanguage": "sr",
+      "publisher": { "@id": "https://velimir62.github.io/moja-muzika/#organization" }
+    },
+    {
+      "@type": "RadioStation",
+      "@id": "https://velimir62.github.io/moja-muzika/#radiostation",
+      "name": "Veljo Radio",
+      "alternateName": "Veljo Radio - Tvoja muzika",
+      "url": "https://velimir62.github.io/moja-muzika/",
+      "description": "Veljo Radio - tvoja muzika. Domaca muzika uz koju biras pjesme sa liste, uz vijesti svakog sata.",
+      "slogan": "Tvoja muzika",
+      "inLanguage": "sr",
+      "isAccessibleForFree": true,
+      "publicAccess": true,
+      "logo": "https://velimir62.github.io/moja-muzika/logo.png",
+      "image": "https://velimir62.github.io/moja-muzika/logo.png",
+      "parentOrganization": { "@id": "https://velimir62.github.io/moja-muzika/#organization" }
+    },
+    {
+      "@type": "Organization",
+      "@id": "https://velimir62.github.io/moja-muzika/#organization",
+      "name": "Veljo Radio",
+      "alternateName": "Veljo Radio - Tvoja muzika",
+      "url": "https://velimir62.github.io/moja-muzika/",
+      "logo": "https://velimir62.github.io/moja-muzika/logo.png"
+    }
+  ]
+}
+</script>
+
 <style>
 * { box-sizing: border-box; }
 body {
@@ -18,7 +80,9 @@ body {
   max-width: 720px; margin: 20px auto; padding: 22px;
   background: #18243bd9; border-radius: 22px;
 }
+.h1-emoji { text-align: center; font-size: 30px; line-height: 1; margin: 0 0 6px; }
 h1, .subtitle { text-align: center; }
+h1 { margin: 0; }
 .subtitle { color: #bdcbe0; }
 .site-link { text-align: center; margin: 12px 0 18px; }
 .site-link a { display: inline-block; padding: 10px 16px; border-radius: 10px; background: #30415e; color: white; text-decoration: none; }
@@ -72,40 +136,24 @@ input {
   overflow-wrap: anywhere;
 }
 .track.current { background: #1db954; color: #071b0e; }
+.site-footer {
+  margin-top: 24px; padding-top: 16px;
+  border-top: 1px solid #465777;
+  text-align: center; color: #bdcbe0; font-size: 14px;
+}
+.site-footer a { color: #9fd6b4; overflow-wrap: anywhere; }
 @media(max-width:480px) {
   .container { padding: 14px; }
   .controls button { flex: 1 1 40%; }
 }
 </style>
 
-<meta name="description" content="Veljo Radio — slušaj i biraj pjesme sa kompletne liste. Reklama poslije svake dvije pjesme.">
-<meta name="keywords" content="Veljo Radio, arhiva pjesama, Veljo muzika, domaća muzika, pjesme">
-<meta name="robots" content="index, follow, max-image-preview:large">
-<link rel="canonical" href="https://velimir62.github.io/moja-muzika/">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="Veljo Radio">
-<meta property="og:title" content="Veljo Radio — Tvoja muzika">
-<meta property="og:description" content="Arhiva pjesama Veljo Radio. Pregledaj i slušaj domaću muziku, pronađi pjesme i uključi zajednički radio uživo.">
-<meta property="og:url" content="https://velimir62.github.io/moja-muzika/">
-<meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="Veljo Radio — Tvoja muzika">
-<meta name="twitter:description" content="Arhiva pjesama Veljo Radio. Pregledaj i slušaj domaću muziku, pronađi pjesme i uključi zajednički radio uživo.">
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "WebSite",
-  "name": "Veljo Radio",
-  "url": "https://velimir62.github.io/moja-muzika/",
-  "description": "Arhiva pjesama Veljo Radio. Pregledaj i slušaj domaću muziku, pronađi pjesme i uključi zajednički radio uživo.",
-  "inLanguage": "sr"
-}
-</script>
-
 <!-- Fix stale Pages deployment trigger: 2026-10-20 -->
 </head>
 <body>
 <main class="container">
-  <h1>🎵 Veljo Radio</h1>
+  <p class="h1-emoji" aria-hidden="true">🎵</p>
+  <h1>Veljo Radio</h1>
   <p class="subtitle">Tvoja muzika — radio bez kraja</p>
   <div id="nowPlaying">Učitavam radio...</div>
   <audio id="audio" controls preload="auto" playsinline webkit-playsinline></audio>
@@ -122,10 +170,10 @@ input {
     Tražim pjesme na GitHubu...
   </div>
 
-  <input id="search" type="search" placeholder="🔎 Traži pjesmu...">
+  <input id="search" type="search" placeholder="🔎 Traži pjesmu..." aria-label="Traži pjesmu">
   <ul id="trackList"></ul>
 
-  <p class="site-link"><a href="https://velimir62.github.io/veljo-video-muzika/">🎬 Idi na Video</a></p>
+  <p class="site-link"><a href="https://velimir62.github.io/veljo-video-muzika/" rel="noopener">🎬 Idi na Veljo Video</a></p>
 
   <section id="songLikes" aria-live="polite">
     <h2>👍 Lajkovi pjesama</h2>
@@ -133,6 +181,12 @@ input {
     <button id="likeButton" type="button" disabled>👍 Sviđa mi se</button>
     <p id="likeCount">Učitavam broj lajkova...</p>
   </section>
+
+  <footer class="site-footer">
+    <p>
+      Zvanična stranica: <a href="https://velimir62.github.io/moja-muzika/">velimir62.github.io/moja-muzika</a>
+    </p>
+  </footer>
 
 </main>
 
