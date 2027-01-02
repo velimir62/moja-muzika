@@ -1,0 +1,44 @@
+name: Obnovi M3U listu
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - '**.mp3'
+      - '.github/workflows/playlist.yml'
+      - '!news/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  playlist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Napravi listu
+        run: |
+          python3 - <<'PY'
+          import subprocess, re, urllib.parse
+          base = "https://raw.githubusercontent.com/velimir62/moja-muzika/master/"
+          out = subprocess.check_output(["git", "ls-files", "-z"]).decode().split("\0")
+          songs = sorted(f for f in out if f.lower().endswith(".mp3") and not f.startswith("news/"))
+          lines = ["#EXTM3U"]
+          for f in songs + ["news/news.mp3"]:
+              news = f.startswith("news/")
+              name = "Vijesti" if news else re.sub(r"\s+", " ", f[:-4].replace(" - usesuno.com", "")).strip()
+              group = "Vijesti" if news else "Moja muzika"
+              lines.append(f'#EXTINF:-1 radio="true" tvg-logo="{base}radio.png" group-title="{group}",{name}')
+              lines.append(base + urllib.parse.quote(f))
+          open("moja-muzika.m3u", "w", encoding="utf-8").write("\n".join(lines) + "\n")
+          PY
+      - name: Sacuvaj ako ima promjena
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add moja-muzika.m3u
+          git diff --cached --quiet && exit 0
+          git commit -m "Obnovljena M3U lista"
+          git pull --rebase
+          git push
